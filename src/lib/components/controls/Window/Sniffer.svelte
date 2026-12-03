@@ -196,19 +196,19 @@
 							payloadObject.recordType === 'A' &&
 							typeof payloadObject.address === 'string'
 						) {
-							detail = `IP-Adresse für ${name} -> ${payloadObject.address}`;
+							detail = `IP-Adresse für ${name} ist ${payloadObject.address}`;
 						} else if (
 							payloadObject.recordType === 'NS' &&
 							typeof payloadObject.nsDomain === 'string'
 						) {
 							detail =
-								`Nameserver für ${name} -> ${payloadObject.nsDomain}` +
+								`Nameserver für ${name} ist ${payloadObject.nsDomain}` +
 								(payloadObject.glueIp ? ` (${payloadObject.glueIp})` : '');
 						} else if (
 							payloadObject.recordType === 'MX' &&
 							typeof payloadObject.mxDomain === 'string'
 						) {
-							detail = `Mailserver für ${name} -> ${payloadObject.mxDomain}`;
+							detail = `Mailserver für ${name} ist ${payloadObject.mxDomain}`;
 						}
 					}
 				}
@@ -261,7 +261,7 @@
 	}
 
 	let snifferEl = $state<HTMLDivElement | null>(null);
-	let detailsHeight = $state(150);
+	let detailsHeight = $state(190);
 	let resizing = false;
 
 	function startResize(e: PointerEvent) {
@@ -280,6 +280,33 @@
 	function stopResize(e: PointerEvent) {
 		resizing = false;
 		(e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+	}
+
+	// --- Senkrechter Divider zwischen Paketvorschau und Details ---
+	let lowerEl = $state<HTMLDivElement | null>(null);
+	let previewWidth = $state<number | null>(null); // null = Breite nach Inhalt (max. 70 %)
+	let resizingPreview = false;
+
+	function startPreviewResize(e: PointerEvent) {
+		e.preventDefault();
+		resizingPreview = true;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+
+	function doPreviewResize(e: PointerEvent) {
+		if (!resizingPreview || !lowerEl) return;
+		const rect = lowerEl.getBoundingClientRect();
+		// Vorschau und Details behalten jeweils mindestens 100px
+		previewWidth = Math.round(
+			Math.min(Math.max(e.clientX - rect.left, 100), Math.max(rect.width - 100, 100))
+		);
+	}
+
+	function stopPreviewResize(e: PointerEvent) {
+		if (!resizingPreview) return;
+		resizingPreview = false;
+		const target = e.currentTarget as HTMLElement;
+		if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
 	}
 
 	// Eine Schicht des Pakets; "kind" legt fest, welcher Typ in "data" steckt
@@ -328,21 +355,32 @@
 		} else if (data.kind === 'query' && data.recordType === 'A') {
 			return `Suche IP für ${data.name}`;
 		} else if (data.kind === 'response' && data.recordType === 'A') {
-			return `IP-Adresse für ${data.name} -> ${data.address}`;
+			return `IP-Adresse für ${data.name} ist ${data.address}`;
 		} else if (data.kind === 'query' && data.recordType === 'NS') {
 			return `Suche Nameserver für ${data.name}`;
 		} else if (data.kind === 'response' && data.recordType === 'NS') {
-			return `Nameserver für ${data.name} -> ${data.nsDomain} ${data.glueIp ? '(' + data.glueIp + ')' : ''}`;
+			return `Nameserver für ${data.name} ist ${data.nsDomain} ${data.glueIp ? '(' + data.glueIp + ')' : ''}`;
 		} else if (data.kind === 'query' && data.recordType === 'MX') {
 			return `Suche Mailserver für ${data.name}`;
 		} else if (data.kind === 'response' && data.recordType === 'MX') {
-			return `Mailserver für ${data.name} -> ${data.mxDomain}`;
+			return `Mailserver für ${data.name} ist ${data.mxDomain}`;
 		}
 
 		return '';
 	}
 
 	/** Beschreibt eine Schicht und liefert die darin eingepackte nächste Schicht. */
+	/** Anzahl der in diese Schicht eingepackten (verschachtelt dargestellten) Schichten. */
+	function nestedLayerCount(layer: Layer): number {
+		let count = 0;
+		let preview = describeLayer(layer);
+		while (preview.inner) {
+			count++;
+			preview = describeLayer(preview.inner);
+		}
+		return count;
+	}
+
 	function describeLayer(layer: Layer): LayerPreview {
 		switch (layer.kind) {
 			case 'ethernet': {
@@ -686,6 +724,9 @@
 
 {#snippet packagePreview(layer: Layer)}
 	{@const preview = describeLayer(layer)}
+	<!-- Jede eingepackte Box liegt um ihren unteren Rahmen + Padding höher. Damit MAC, IP und Port
+	     auf einer Linie stehen, bekommt jede Ebene unten genau diesen Versatz pro innerer Box. -->
+	{@const nested = nestedLayerCount(layer)}
 	<div class="package" style="border-color: {getColorForProtocol(preview.color)};">
 		<div
 			class="p-header"
@@ -698,7 +739,11 @@
 		</div>
 		<div class="p-body">
 			{#if preview.from !== undefined || preview.to !== undefined}
-				<div class="endpoints {preview.text !== undefined ? 'divider' : ''}">
+				<div
+					class="endpoints"
+					class:separated={!preview.inner && preview.text !== undefined}
+					style:padding-bottom="calc(0.1rem + {nested} * (var(--p-border) + var(--p-body-pad)))"
+				>
 					<span>{preview.from ?? '–'}</span>
 					<div class="divider"></div>
 					<span>{preview.to ?? '–'}</span>
@@ -830,11 +875,24 @@
 	></div>
 
 	<!-- Vorschau + Details bilden gemeinsam den in der Höhe veränderbaren Bereich unter dem Griff -->
-	<div class="lower" style="height: {detailsHeight}px;">
+	<div class="lower" style="height: {detailsHeight}px;" bind:this={lowerEl}>
 		{#if selectedPacket}
-			<div class="packagePreview">
+			<div
+				class="packagePreview"
+				style:width={previewWidth !== null ? `${previewWidth}px` : undefined}
+				style:max-width={previewWidth !== null ? 'none' : undefined}
+			>
 				{@render packagePreview({ kind: 'ethernet', data: selectedPacket.frame })}
 			</div>
+
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="preview-handle"
+				onpointerdown={startPreviewResize}
+				onpointermove={doPreviewResize}
+				onpointerup={stopPreviewResize}
+				onpointercancel={stopPreviewResize}
+			></div>
 		{/if}
 
 		<div class="details">
@@ -954,6 +1012,7 @@
 	.details {
 		font-size: 0.9rem;
 		flex: 1;
+		min-width: 0;
 		min-height: 0;
 		overflow: auto;
 		padding: 0.25rem 0.5rem;
@@ -1034,11 +1093,22 @@
 		overflow: auto;
 		padding: 0.25rem 0.5rem;
 		font-size: 0.85rem;
-		width: 290px;
+		max-width: 70%;
+		/* Werte werden auch für die Ausrichtung der Endpunkte verwendet */
+		--p-border: 3px;
+		--p-body-pad: 0.2rem;
+	}
+
+	.preview-handle {
+		flex: none;
+		width: 6px;
+		background: #45475a;
+		cursor: col-resize;
+		touch-action: none;
 	}
 
 	.package {
-		border: 3px solid;
+		border: var(--p-border) solid;
 		border-radius: 4px;
 		background-color: #ffffff;
 		color: #11111b;
@@ -1057,26 +1127,30 @@
 
 	.p-body {
 		display: flex;
-		flex-direction: column;
-		/* gap: 0.25rem; */
-		padding: 0 0.4rem;
+		flex-direction: row;
+		padding: var(--p-body-pad) 0.1rem;
 	}
 
-	/* Zwei gleich breite Hälften -> der Trennstrich sitzt unabhängig von der Textlänge genau mittig */
 	.endpoints {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-		padding: 0 0.1rem;
+		display: flex;
+		justify-content: end;
+		flex-direction: column;
+		padding: 0.1rem 0rem;
+	}
+
+	/* Innerste Schicht mit Ports und eigenem Text (z. B. TCP ohne Nutzdaten): Trennlinie zum Text */
+	.endpoints.separated {
+		border-right: 1px solid #45475a;
+		margin-right: 0.25rem;
 	}
 
 	.endpoints .divider {
-		border-right: 1px solid #45475a;
+		border-bottom: 1px solid #45475a;
 	}
 
 	.endpoints span {
 		margin: 0 0.25rem;
 		text-align: center;
-		overflow-wrap: anywhere;
 	}
 
 	.p-payload {

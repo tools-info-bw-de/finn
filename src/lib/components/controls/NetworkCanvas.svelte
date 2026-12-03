@@ -749,8 +749,8 @@
 				snifferView: 'sequence',
 				x: 150,
 				y: 150,
-				width: 700,
-				height: 400,
+				width: 750,
+				height: 450,
 				open: true,
 				zIndex: ++windowsMaxZIndex
 			});

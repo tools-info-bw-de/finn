@@ -246,7 +246,7 @@ export class Router implements NetworkNode {
 				SimulationEventBus.getInstance().reportDiagnostic(
 					trackingId,
 					ingressIface.config,
-					`Paket an ${ipPacket.header.dstIp}: TTL auf Router ${this.name} abgelaufen.`
+					`Paket an ${ipPacket.header.dstIp}: TTL auf Router "${this.name}" abgelaufen.`
 				);
 			this.sendIcmpError(ipPacket, ingressIface, 'time-exceeded');
 			return;
@@ -285,7 +285,7 @@ export class Router implements NetworkNode {
 					SimulationEventBus.getInstance().reportDiagnostic(
 						timeoutUuid,
 						egressIface.config,
-						`Router ${this.name}: ARP-Auflösung für ${nextHopIp} fehlgeschlagen.`
+						`Router "${this.name}": ARP-Auflösung für ${nextHopIp} fehlgeschlagen.`
 					);
 					SimulationEventBus.getInstance().emitExtinct(timeoutUuid);
 				}

@@ -12,7 +12,11 @@
 	const editor = host.editorState();
 
 	// Im Dateibaum angezeigtes Verzeichnis (per "nach oben" bzw. Kontextmenü änderbar)
-	let root = $derived(editor.root ?? WEB_ROOT);
+	// Existiert das Verzeichnis nicht (mehr), z. B. /var/www ohne Webserver -> Wurzel "/"
+	let root = $derived.by(() => {
+		const dir = editor.root ?? WEB_ROOT;
+		return host.fileSystem.isDirectory(dir) ? dir : '/';
+	});
 
 	type TreeNode = { name: string; path: string; dir: boolean; children: TreeNode[] };
 

@@ -189,7 +189,10 @@ export function loadState(stateString: string): void {
 					nodeData.dns,
 					nodeData.dataLinkLayerUuid
 				);
-				node.fileSystem.load(nodeData.fileSystem);
+				node.loadFileSystem(
+					nodeData.fileSystem,
+					nodeData.apps.some((app: { type: AppType }) => app.type === 'web-server')
+				);
 				const host = node;
 				node.apps = nodeData.apps.map((app: { type: AppType; content: unknown }) =>
 					host.restoreApp(app.type, app.content)

@@ -21,8 +21,9 @@ import { TCPService } from './services/TCPService';
 import { EchoServerService } from './services/EchoServerService.svelte';
 import { WebServerService } from './services/WebServerService.svelte';
 import { WebBrowserService } from './services/WebBrowserService.svelte';
-import { FileSystem } from './FileSystem.svelte';
+import { FileSystem, type SavedFileSystem } from './FileSystem.svelte';
 import { defaultFiles } from './defaultWebsite';
+import { WEB_ROOT } from './http';
 import { SimpleClientService } from './services/SimpleClientService.svelte';
 import { nodeSpawn } from '$lib/states/nodes.svelte';
 
@@ -49,7 +50,8 @@ export class Host implements NetworkNode {
 	public echoServer: EchoServerService;
 	public webServer: WebServerService;
 	public webBrowser: WebBrowserService;
-	public fileSystem = new FileSystem(defaultFiles());
+	// Startet leer; die Standard-Website wird erst mit dem Webserver angelegt
+	public fileSystem = new FileSystem();
 
 	constructor(
 		name: string,
@@ -168,6 +170,8 @@ export class Host implements NetworkNode {
 	public openApp(type: AppType): void {
 		if (!this.apps.some((app) => app.type === type)) {
 			this.apps.push(this.createApp(type));
+			// Neuer Webserver bringt seine Standard-Website unter /var/www/html mit
+			if (type === 'web-server') this.fileSystem.installDefaults(defaultFiles());
 		}
 		this.currentApp = type;
 	}
@@ -176,10 +180,23 @@ export class Host implements NetworkNode {
 	public closeCurrentApp(): void {
 		if (this.currentApp === 'simple-client') this.simpleClientState().dispose();
 		if (this.currentApp === 'echo-server') this.echoServer.shutdown();
-		if (this.currentApp === 'web-server') this.webServer.shutdown();
+		if (this.currentApp === 'web-server') {
+			this.webServer.shutdown();
+			// Mit dem Webserver verschwindet auch sein Verzeichnis (inkl. VHost-Verzeichnissen)
+			this.fileSystem.removeTree(WEB_ROOT);
+		}
 		if (this.currentApp === 'web-browser') this.webBrowser.reset();
 		this.apps = this.apps.filter((app) => app.type !== this.currentApp);
 		this.currentApp = '';
+	}
+
+	/**
+	 * Lädt ein gespeichertes Dateisystem. Die Standard-Website ist nur dann die Grundlage,
+	 * wenn der Host einen Webserver hat (so wurde auch gespeichert).
+	 */
+	public loadFileSystem(data: SavedFileSystem | undefined, hasWebServer: boolean): void {
+		this.fileSystem.setDefaults(hasWebServer ? defaultFiles() : {});
+		this.fileSystem.load(data);
 	}
 
 	public dispose(): void {

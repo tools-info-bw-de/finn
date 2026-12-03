@@ -39,12 +39,48 @@ export class FileSystem {
 	public files = new SvelteMap<string, FileContent>();
 	public directories = new SvelteMap<string, true>();
 
-	/**
-	 * @param defaults Standarddateien (absoluter Pfad -> Inhalt), mit denen das Dateisystem startet.
-	 *   Beim Speichern werden nur Abweichungen davon abgelegt.
-	 */
-	constructor(private readonly defaults: Record<string, FileContent> = {}) {
+	// Standarddateien (absoluter Pfad -> Inhalt). Beim Speichern werden nur Abweichungen davon abgelegt.
+	private defaults: Record<string, FileContent> = {};
+
+	constructor() {
 		this.reset();
+	}
+
+	/**
+	 * Legt Standarddateien an (z. B. beim Öffnen des Webservers). Bereits vorhandene Dateien
+	 * bleiben unverändert. Die Dateien gelten ab jetzt als Standard (werden nur bei Änderung gespeichert).
+	 */
+	public installDefaults(defaults: Record<string, FileContent>): void {
+		for (const [path, content] of Object.entries(defaults)) {
+			const normalized = FileSystem.normalize(path);
+			this.defaults[normalized] = content;
+			if (!this.files.has(normalized)) this.writeFile(normalized, content);
+		}
+	}
+
+	/**
+	 * Setzt die Standarddateien, ohne Dateien anzulegen – vor load(), damit die gespeicherten
+	 * Abweichungen auf derselben Grundlage wie beim Speichern angewendet werden.
+	 */
+	public setDefaults(defaults: Record<string, FileContent>): void {
+		this.defaults = { ...defaults };
+	}
+
+	/**
+	 * Entfernt ein Verzeichnis samt Inhalt, vergisst die Standarddateien darin
+	 * und entfernt anschließend leer gewordene Elternverzeichnisse.
+	 */
+	public removeTree(path: string): void {
+		const dir = FileSystem.normalize(path);
+		this.deleteDirectory(dir);
+		for (const key of Object.keys(this.defaults)) {
+			if (key.startsWith(dir + '/')) delete this.defaults[key];
+		}
+		let parent = FileSystem.dirname(dir);
+		while (parent !== '/' && this.isEmptyDirectory(parent)) {
+			this.directories.delete(parent);
+			parent = FileSystem.dirname(parent);
+		}
 	}
 
 	/**

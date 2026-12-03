@@ -18,6 +18,32 @@
 		return host.fileSystem.isDirectory(dir) ? dir : '/';
 	});
 
+	// --- Verschiebbarer Divider zwischen Dateibaum und Bearbeitungsbereich ---
+	const MIN_SIDEBAR = 120; // px
+	const MIN_MAIN = 150; // px, die dem Bearbeitungsbereich mindestens bleiben
+	let resizing = false;
+
+	function startSidebarResize(e: PointerEvent) {
+		resizing = true;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		e.preventDefault();
+		e.stopPropagation();
+	}
+
+	function doSidebarResize(e: PointerEvent) {
+		if (!resizing || !appEl) return;
+		const rect = appEl.getBoundingClientRect();
+		const max = Math.max(MIN_SIDEBAR, rect.width - MIN_MAIN);
+		editor.sidebarWidth = Math.round(Math.min(Math.max(e.clientX - rect.left, MIN_SIDEBAR), max));
+	}
+
+	function stopSidebarResize(e: PointerEvent) {
+		if (!resizing) return;
+		resizing = false;
+		const target = e.currentTarget as HTMLElement;
+		if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
+	}
+
 	type TreeNode = { name: string; path: string; dir: boolean; children: TreeNode[] };
 
 	function buildTree(dir: string): TreeNode[] {
@@ -263,7 +289,7 @@
 />
 
 <div class="background flex-fill d-flex flex-row editor-app" bind:this={appEl}>
-	<aside class="sidebar d-flex flex-column">
+	<aside class="sidebar d-flex flex-column" style:width="{editor.sidebarWidth ?? 200}px">
 		<div class="tree-root d-flex flex-row align-items-center gap-1">
 			<button
 				class="up-btn"
@@ -324,6 +350,15 @@
 			</form>
 		{/if}
 	</aside>
+
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="sidebar-handle"
+		onpointerdown={startSidebarResize}
+		onpointermove={doSidebarResize}
+		onpointerup={stopSidebarResize}
+		onpointercancel={stopSidebarResize}
+	></div>
 
 	<main class="flex-fill d-flex flex-column">
 		{#if editor.path}
@@ -443,11 +478,21 @@
 	}
 
 	.sidebar {
-		width: 200px;
 		flex: none;
 		min-height: 0;
-		border-right: 1px solid #45475a;
 		font-size: 0.85rem;
+	}
+
+	.sidebar-handle {
+		flex: none;
+		width: 5px;
+		background: #45475a;
+		cursor: col-resize;
+		touch-action: none;
+	}
+
+	main {
+		min-width: 0;
 	}
 
 	.tree-root {

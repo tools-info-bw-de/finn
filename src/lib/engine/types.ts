@@ -173,6 +173,7 @@ export interface EditorAppState {
 	path: string | null;
 	draft: string | null; // null = keine ungespeicherten Änderungen
 	root?: string; // im Dateibaum angezeigtes Verzeichnis (Standard: /var/www)
+	sidebarWidth?: number; // Breite des Dateibaums in px (per Divider verschiebbar)
 }
 
 export interface SimpleClientState {

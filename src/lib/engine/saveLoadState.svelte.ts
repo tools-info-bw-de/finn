@@ -81,7 +81,9 @@ export function saveState(): string {
 						macAddress: iface.networkLayer.config.macAddress,
 						gateway: iface.networkLayer.config.gateway
 					}
-				}))
+				})),
+				// Nur speichern, wenn händisch bearbeitet; sonst wird sie beim Laden neu erzeugt
+				routingTable: n.routingTableCustomized ? n.routingTableToJSON() : undefined
 			});
 		} else if (node.type === 'switch') {
 			const n = node as SwitchWifi;
@@ -207,6 +209,7 @@ export function loadState(stateString: string): void {
 						ifaceData.config.gateway
 					);
 				}
+				if (nodeData.routingTable) node.loadRoutingTable(nodeData.routingTable);
 			} else if (nodeData.type === 'switch') {
 				node = new SwitchWifi(nodeData.name);
 			} else {

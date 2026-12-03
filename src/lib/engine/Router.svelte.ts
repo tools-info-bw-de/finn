@@ -14,6 +14,14 @@ export interface RouteEntry {
 	iface: RouterInterface;
 }
 
+/** Gespeicherte Form einer Route: das Interface nur als UUID */
+export interface SavedRoute {
+	subnet: string;
+	netmask: string;
+	nextHop: string | null;
+	iface: string;
+}
+
 type NetworkReceiveHandler = (packet: IPPacket | ARPPacket, type: 'IP' | 'ARP') => void;
 
 export class Router implements NetworkNode {
@@ -25,6 +33,8 @@ export class Router implements NetworkNode {
 
 	public interfaces = $state<RouterInterface[]>([]);
 	public routingTable = $state<RouteEntry[]>([]);
+	// true, sobald die Routing-Tabelle händisch bearbeitet wurde (wird dann mitgespeichert)
+	public routingTableCustomized = $state(false);
 	private readonly originalReceivers = new SvelteMap<RouterInterface, NetworkReceiveHandler>();
 
 	/**
@@ -140,8 +150,61 @@ export class Router implements NetworkNode {
 
 	public addRoute(route: RouteEntry): void {
 		this.routingTable.push(route);
-		// Sortierung nach Präfixlänge (Longest Prefix Match)
+		this.sortRoutingTable();
+	}
+
+	/** Sortierung nach Präfixlänge (Longest Prefix Match); stabil -> gleich lange bleiben in Reihenfolge */
+	public sortRoutingTable(): void {
 		this.routingTable.sort((a, b) => ipToInt(b.netmask) - ipToInt(a.netmask));
+	}
+
+	// --- Händische Bearbeitung der Routing-Tabelle ---
+
+	/** Fügt eine neue (Default-)Route hinzu, die anschließend bearbeitet werden kann. */
+	public addManualRoute(): void {
+		const iface = this.interfaces[0];
+		if (!iface) return;
+		this.addRoute({ subnet: '0.0.0.0', netmask: '0.0.0.0', nextHop: null, iface });
+		this.routingTableCustomized = true;
+	}
+
+	public removeRoute(route: RouteEntry): void {
+		this.routingTable = this.routingTable.filter((r) => r !== route);
+		this.routingTableCustomized = true;
+	}
+
+	/** Nach einer Änderung an einer Zeile: neu sortieren und als bearbeitet markieren. */
+	public routeChanged(): void {
+		this.sortRoutingTable();
+		this.routingTableCustomized = true;
+	}
+
+	/** Setzt die Routing-Tabelle auf die direkt verbundenen Netze der Interfaces zurück. */
+	public resetRoutingTable(): void {
+		this.routingTable = [];
+		for (const iface of this.interfaces) this.updateConnectedRoute(iface);
+		this.routingTableCustomized = false;
+	}
+
+	public routingTableToJSON(): SavedRoute[] {
+		return this.routingTable.map((r) => ({
+			subnet: r.subnet,
+			netmask: r.netmask,
+			nextHop: r.nextHop,
+			iface: r.iface.uuid
+		}));
+	}
+
+	/** Lädt eine gespeicherte (bearbeitete) Routing-Tabelle; die Interfaces müssen bereits existieren. */
+	public loadRoutingTable(routes: SavedRoute[]): void {
+		const table: RouteEntry[] = [];
+		for (const r of routes) {
+			const iface = this.interfaces.find((i) => i.uuid === r.iface);
+			if (iface) table.push({ subnet: r.subnet, netmask: r.netmask, nextHop: r.nextHop, iface });
+		}
+		this.routingTable = table;
+		this.sortRoutingTable();
+		this.routingTableCustomized = true;
 	}
 
 	private attachPacketListener(iface: RouterInterface): void {
@@ -270,7 +333,8 @@ export class Router implements NetworkNode {
 
 		for (const route of this.routingTable) {
 			const maskInt = ipToInt(route.netmask);
-			const subnetInt = ipToInt(route.subnet);
+			// Auch das Ziel maskieren: händisch eingetragene Ziele müssen keine Netzadresse sein
+			const subnetInt = (ipToInt(route.subnet) & maskInt) >>> 0;
 
 			if ((dstInt & maskInt) >>> 0 === subnetInt) {
 				return route;

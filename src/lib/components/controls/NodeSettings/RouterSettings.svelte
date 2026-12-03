@@ -4,12 +4,26 @@
 	import { RouterInterface } from '$lib/engine/RouterInterface.svelte';
 	import { highlightedCable } from '$lib/states/cables.svelte';
 	import { onDestroy } from 'svelte';
-	import { IPv4Pattern, isValidNetmask } from '$lib/engine/helpers';
+	import { IPv4Pattern, isValidIPv4, isValidNetmask } from '$lib/engine/helpers';
+	import type { RouteEntry } from '$lib/engine/Router.svelte';
 
 	let n: Router | undefined = $derived(nodes.find((n) => n.uuid === editNode.uuid)) as
 		Router | undefined;
 
 	let selectedTab = $state<string>('general');
+
+	/** Leer oder die IP der eigenen Schnittstelle bedeutet: direkt verbunden (kein Gateway). */
+	function setNextHop(route: RouteEntry, value: string) {
+		const v = value.trim();
+		route.nextHop = v === '' || v === route.iface.networkLayer.config.ipAddress ? null : v;
+		n?.routeChanged();
+	}
+
+	function setIface(route: RouteEntry, uuid: string) {
+		const iface = n?.interfaces.find((i) => i.uuid === uuid);
+		if (iface) route.iface = iface;
+		n?.routeChanged();
+	}
 
 	$effect(() => {
 		if (selectedTab.startsWith('interface-')) {
@@ -163,26 +177,105 @@
 		>
 	{/if}
 {:else if selectedTab === 'routingtable'}
-	<table class="table">
-		<thead>
-			<tr>
-				<th scope="col">Ziel</th>
-				<th scope="col">Netzmaske</th>
-				<th scope="col">Nächstes Gateway</th>
-				<th scope="col">Über Schnittstelle</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each n?.routingTable as route (route.iface.uuid)}
+	<div class="tableWrapper">
+		<table class="table table-sm align-middle routingTable">
+			<thead>
 				<tr>
-					<td>{route.subnet}</td>
-					<td>{route.netmask}</td>
-					<td>{route.nextHop}</td>
-					<td>{route.iface.networkLayer.config.ipAddress}</td>
+					<th scope="col">Ziel</th>
+					<th scope="col">Netzmaske</th>
+					<th scope="col">Nächstes Gateway</th>
+					<th scope="col">Über Schnittstelle</th>
+					<th scope="col"></th>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody>
+				<!-- Host-Routen für die eigenen Interface-Adressen (nur Anzeige): Pakete an eine eigene IP
+			     nimmt der Router selbst an (Loopback), sie werden nicht weitergeleitet. -->
+				{#each n?.interfaces as iface (iface.uuid)}
+					<tr class="text-body-secondary">
+						<td>{iface.networkLayer.config.ipAddress}</td>
+						<td>255.255.255.255</td>
+						<td>127.0.0.1</td>
+						<td>127.0.0.1</td>
+						<td></td>
+					</tr>
+				{/each}
+				{#if n}
+					{@const router = n}
+					{#each router.routingTable as route (route)}
+						{@const ifaceIp = route.iface.networkLayer.config.ipAddress}
+						<tr>
+							<td>
+								<input
+									bind:value={route.subnet}
+									onchange={() => router.routeChanged()}
+									type="text"
+									class="form-control form-control-sm {isValidIPv4(route.subnet)
+										? ''
+										: 'is-invalid'}"
+									aria-label="Ziel"
+								/>
+							</td>
+							<td>
+								<input
+									bind:value={route.netmask}
+									onchange={() => router.routeChanged()}
+									type="text"
+									class="form-control form-control-sm {isValidNetmask(route.netmask)
+										? ''
+										: 'is-invalid'}"
+									aria-label="Netzmaske"
+								/>
+							</td>
+							<td>
+								<!-- leer oder eigene Schnittstellen-IP = direkt verbunden (nextHop null) -->
+								<input
+									value={route.nextHop ?? ifaceIp}
+									onchange={(e) => setNextHop(route, e.currentTarget.value)}
+									type="text"
+									class="form-control form-control-sm {route.nextHop === null ||
+									isValidIPv4(route.nextHop)
+										? ''
+										: 'is-invalid'}"
+									aria-label="Nächstes Gateway"
+								/>
+							</td>
+							<td>
+								<select
+									value={route.iface.uuid}
+									onchange={(e) => setIface(route, e.currentTarget.value)}
+									class="form-select form-select-sm"
+									aria-label="Über Schnittstelle"
+								>
+									{#each router.interfaces as iface (iface.uuid)}
+										<option value={iface.uuid}>{iface.networkLayer.config.ipAddress}</option>
+									{/each}
+								</select>
+							</td>
+							<td>
+								<button
+									class="btn btn-sm btn-outline-danger"
+									title="Route löschen"
+									aria-label="Route löschen"
+									onclick={() => router.removeRoute(route)}>✕</button
+								>
+							</td>
+						</tr>
+					{/each}
+				{/if}
+			</tbody>
+		</table>
+	</div>
+	<div class="d-flex gap-2">
+		<button class="btn btn-sm btn-primary" onclick={() => n?.addManualRoute()}
+			>Route hinzufügen</button
+		>
+		<button
+			class="btn btn-sm btn-outline-secondary"
+			disabled={!n?.routingTableCustomized}
+			onclick={() => n?.resetRoutingTable()}>Auf Standard zurücksetzen</button
+		>
+	</div>
 {/if}
 
 <style>
@@ -196,6 +289,21 @@
 		path {
 			fill: currentColor;
 		}
+	}
+
+	.tableWrapper {
+		max-height: 230px;
+		overflow-y: auto;
+	}
+
+	.routingTable th {
+		position: sticky;
+		top: 0;
+		box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.4);
+	}
+
+	.routingTable input {
+		min-width: 8.5rem;
 	}
 
 	.inputGrid {

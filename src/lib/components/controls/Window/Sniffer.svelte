@@ -714,10 +714,44 @@
 		return ip && isValidIPv4(ip) ? ip : '0.0.0.0';
 	}
 
+	// MAC der belauschten Schnittstelle (Host bzw. Router-Interface)
+	let ownMac = $derived.by(() => {
+		if (node?.type === 'desktop' || node?.type === 'notebook') {
+			return (node as Host).config.macAddress;
+		}
+		if (node?.type === 'router') {
+			return (node as Router).interfaces.find((i) => i.dataLinkLayer.uuid === linkLayerUuid)
+				?.networkLayer.config.macAddress;
+		}
+		return undefined;
+	});
+
+	/**
+	 * "Fremder" Broadcast: kommt von einem anderen Gerät und wird von diesem Gerät nur verworfen,
+	 * z. B. DHCP-Discover/-Request eines anderen Clients. Ein aktiver DHCP-Server verarbeitet
+	 * dagegen alle Client-Broadcasts, bei ihm wird nichts ausgeblendet.
+	 */
+	function isForeignBroadcast(packet: capturedPackage): boolean {
+		const { srcMac, dstMac } = packet.frame.header;
+		if (dstMac !== 'FF:FF:FF:FF:FF:FF' || srcMac === ownMac) return false;
+
+		const ip = packet.frame.payload as IPPacket;
+		if (ip.header.protocol !== 'UDP') return false;
+		const datagram = ip.payload as UDPDatagram;
+		if (datagram.header.protocol !== 'DHCP') return false;
+
+		const isDhcpServer =
+			(node?.type === 'desktop' || node?.type === 'notebook') && (node as Host).dhcp.server.enabled;
+		if (isDhcpServer) return false;
+
+		const message = decodeDHCPMessage(datagram.payload);
+		return message !== undefined && message.clientMac !== ownMac;
+	}
+
 	let sequencePackages = $derived.by(() => {
 		if (!captureBuffer) return [];
 		return captureBuffer
-			.filter((p) => p.frame.header.type === 'IP')
+			.filter((p) => p.frame.header.type === 'IP' && !isForeignBroadcast(p))
 			.map((p) => {
 				const ip = p.frame.payload as IPPacket;
 				return {
@@ -729,9 +763,20 @@
 			});
 	});
 
-	// Alle Geräte (Spalten) in der Reihenfolge ihres ersten Auftretens (ohne ARP-Meldungen)
+	// Spalte des belauschten Geräts: Host über seine MAC, Router-Schnittstelle über ihre IP
+	// (gleiche Schlüssel wie in sequenceEndpoint)
+	let ownSequenceDevice = $derived.by(() => {
+		if (node?.type === 'desktop' || node?.type === 'notebook') return `mac|${ownMac}`;
+		if (node?.type === 'router') {
+			return (node as Router).interfaces.find((i) => i.dataLinkLayer.uuid === linkLayerUuid)
+				?.networkLayer.config.ipAddress;
+		}
+		return undefined;
+	});
+
+	// Das eigene Gerät steht immer ganz links, die übrigen in der Reihenfolge ihres Auftretens
 	let sequenceDeviceList = $derived.by(() => {
-		const devices: string[] = [];
+		const devices: string[] = ownSequenceDevice ? [ownSequenceDevice] : [];
 		for (const { src, dst } of sequencePackages) {
 			if (!devices.includes(src)) devices.push(src);
 			if (!devices.includes(dst)) devices.push(dst);

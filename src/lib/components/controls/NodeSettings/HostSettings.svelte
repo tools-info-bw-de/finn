@@ -2,6 +2,7 @@
 	import { nodes, editNode } from '$lib/states/nodes.svelte';
 	import { Host } from '$lib/engine/Host.svelte';
 	import { IPv4Pattern, isValidIPv4, isValidNetmask } from '$lib/engine/helpers';
+	import CopyButton from './CopyButton.svelte';
 
 	let n: Host | undefined = $derived(nodes.find((n) => n.uuid === editNode.uuid)) as
 		Host | undefined;
@@ -70,12 +71,13 @@
 			</div>
 
 			<label for="mac" class=" col-form-label">MAC</label>
-			<div>
+			<div class="input-group">
 				<input value={n?.config.macAddress} disabled type="text" class="form-control" id="mac" />
+				<CopyButton value={n?.config.macAddress} />
 			</div>
 
 			<label for="ip" class="col-form-label">IP</label>
-			<div class="was-validated">
+			<div class="input-group was-validated">
 				{#if n}
 					<input
 						bind:value={n.config.ipAddress}
@@ -88,10 +90,11 @@
 						disabled={n.useDHCP}
 					/>
 				{/if}
+				<CopyButton value={n?.config.ipAddress} />
 			</div>
 
 			<label for="netmask" class=" col-form-label">Netzmaske</label>
-			<div>
+			<div class="input-group">
 				{#if n}
 					<input
 						bind:value={n.config.netmask}
@@ -107,10 +110,11 @@
 						disabled={n.useDHCP}
 					/>
 				{/if}
+				<CopyButton value={n?.config.netmask} />
 			</div>
 
 			<label for="gateway" class=" col-form-label">Gateway</label>
-			<div class="was-validated">
+			<div class="input-group was-validated">
 				{#if n}
 					<input
 						bind:value={n.config.gateway}
@@ -121,10 +125,11 @@
 						disabled={n.useDHCP}
 					/>
 				{/if}
+				<CopyButton value={n?.config.gateway} />
 			</div>
 
 			<label for="dns" class=" col-form-label">Domain Name Server</label>
-			<div class="was-validated">
+			<div class="input-group was-validated">
 				{#if n}
 					<input
 						bind:value={n.config.dns}
@@ -135,6 +140,7 @@
 						disabled={n.useDHCP}
 					/>
 				{/if}
+				<CopyButton value={n?.config.dns} />
 			</div>
 		</div>
 	{:else if view === 'dhcp' && n}
@@ -184,40 +190,52 @@
 			{#if server.enabled}
 				<div class="d-grid inputGrid mt-2">
 					<label for="dhcpStart" class="col-form-label">Adressen von</label>
-					<input
-						bind:value={server.rangeStart}
-						type="text"
-						class="form-control form-control-sm {validClass(isValidIPv4(server.rangeStart))}"
-						id="dhcpStart"
-					/>
+					<div class="input-group input-group-sm">
+						<input
+							bind:value={server.rangeStart}
+							type="text"
+							class="form-control form-control-sm {validClass(isValidIPv4(server.rangeStart))}"
+							id="dhcpStart"
+						/>
+						<CopyButton value={server.rangeStart} small />
+					</div>
 
 					<label for="dhcpEnd" class="col-form-label">Adressen bis</label>
-					<input
-						bind:value={server.rangeEnd}
-						type="text"
-						class="form-control form-control-sm {validClass(isValidIPv4(server.rangeEnd))}"
-						id="dhcpEnd"
-					/>
+					<div class="input-group input-group-sm">
+						<input
+							bind:value={server.rangeEnd}
+							type="text"
+							class="form-control form-control-sm {validClass(isValidIPv4(server.rangeEnd))}"
+							id="dhcpEnd"
+						/>
+						<CopyButton value={server.rangeEnd} small />
+					</div>
 
 					<label for="dhcpGateway" class="col-form-label">Gateway</label>
-					<input
-						bind:value={server.gateway}
-						type="text"
-						class="form-control form-control-sm {validClass(
-							!server.gateway || isValidIPv4(server.gateway)
-						)}"
-						id="dhcpGateway"
-					/>
+					<div class="input-group input-group-sm">
+						<input
+							bind:value={server.gateway}
+							type="text"
+							class="form-control form-control-sm {validClass(
+								!server.gateway || isValidIPv4(server.gateway)
+							)}"
+							id="dhcpGateway"
+						/>
+						<CopyButton value={server.gateway} small />
+					</div>
 
 					<label for="dhcpDns" class="col-form-label">DNS-Server</label>
-					<input
-						bind:value={server.dns}
-						type="text"
-						class="form-control form-control-sm {validClass(
-							!server.dns || isValidIPv4(server.dns)
-						)}"
-						id="dhcpDns"
-					/>
+					<div class="input-group input-group-sm">
+						<input
+							bind:value={server.dns}
+							type="text"
+							class="form-control form-control-sm {validClass(
+								!server.dns || isValidIPv4(server.dns)
+							)}"
+							id="dhcpDns"
+						/>
+						<CopyButton value={server.dns} small />
+					</div>
 				</div>
 				<div class="small text-body-secondary mt-1">
 					Netzmaske: wie beim Server ({host.config.netmask || '–'})
@@ -300,6 +318,11 @@
 		border: 1px solid;
 		border-radius: 0.5rem;
 		transition: all 0.2s ease;
+	}
+
+	/* Kopier-Knopf bleibt immer rechts neben dem Feld (kein Umbruch) */
+	.input-group {
+		flex-wrap: nowrap;
 	}
 
 	.dhcp .inputGrid input {

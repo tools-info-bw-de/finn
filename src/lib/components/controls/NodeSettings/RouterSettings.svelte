@@ -5,6 +5,7 @@
 	import { highlightedCable } from '$lib/states/cables.svelte';
 	import { onDestroy } from 'svelte';
 	import { IPv4Pattern, isValidIPv4, isValidNetmask } from '$lib/engine/helpers';
+	import CopyButton from './CopyButton.svelte';
 	import type { RouteEntry } from '$lib/engine/Router.svelte';
 
 	let n: Router | undefined = $derived(nodes.find((n) => n.uuid === editNode.uuid)) as
@@ -119,7 +120,7 @@
 	{@const iface = n?.interfaces[parseInt(selectedTab.split('-')[1])] as RouterInterface}
 	<div class="d-grid inputGrid">
 		<label for="ip" class="col-form-label">IP-Adresse</label>
-		<div class="was-validated">
+		<div class="input-group was-validated">
 			{#if n}
 				<input
 					bind:value={iface.networkLayer.config.ipAddress}
@@ -134,9 +135,10 @@
 					id="ip"
 				/>
 			{/if}
+			<CopyButton value={iface?.networkLayer.config.ipAddress} />
 		</div>
 		<label for="netmask" class="col-form-label">Netzmaske</label>
-		<div>
+		<div class="input-group">
 			{#if n}
 				<input
 					bind:value={iface.networkLayer.config.netmask}
@@ -153,9 +155,10 @@
 					required
 				/>
 			{/if}
+			<CopyButton value={iface?.networkLayer.config.netmask} />
 		</div>
 		<label for="mac" class="col-form-label">MAC-Adresse</label>
-		<div>
+		<div class="input-group">
 			{#if n}
 				<input
 					value={iface.networkLayer.config.macAddress}
@@ -165,6 +168,7 @@
 					id="mac"
 				/>
 			{/if}
+			<CopyButton value={iface?.networkLayer.config.macAddress} />
 		</div>
 	</div>
 	{#if n?.interfaces && n?.interfaces.length > 2}

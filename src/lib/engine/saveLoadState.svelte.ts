@@ -277,3 +277,52 @@ export function resetProject() {
 
 	SimulationEventBus.getInstance().clear();
 }
+
+// ---------------------------------------------------------------------------
+// Automatisches Speichern im localStorage
+// ---------------------------------------------------------------------------
+
+const AUTOSAVE_KEY = 'finn-autosave';
+const AUTOSAVE_INTERVAL_MS = 5000;
+
+let lastAutosave: string | null = null;
+
+/** Speichert den aktuellen Zustand im localStorage (nur wenn er sich geändert hat). */
+export function autosave(): void {
+	try {
+		const state = saveState();
+		if (state === lastAutosave) return;
+		localStorage.setItem(AUTOSAVE_KEY, state);
+		lastAutosave = state;
+	} catch (error) {
+		// z. B. Speicher voll oder localStorage gesperrt -> beim nächsten Intervall erneut versuchen
+		console.warn('Automatisches Speichern fehlgeschlagen:', error);
+	}
+}
+
+/** Lädt das zuletzt automatisch gespeicherte Netz, falls vorhanden. */
+export function restoreAutosave(): void {
+	let state: string | null;
+	try {
+		state = localStorage.getItem(AUTOSAVE_KEY);
+	} catch {
+		return;
+	}
+	if (!state) return;
+	loadState(state);
+	lastAutosave = state;
+}
+
+/**
+ * Stellt das letzte Netz wieder her und speichert danach alle 5 Sekunden sowie beim Verlassen
+ * der Seite. Gibt eine Aufräumfunktion zurück.
+ */
+export function startAutosave(): () => void {
+	restoreAutosave();
+	const interval = setInterval(autosave, AUTOSAVE_INTERVAL_MS);
+	window.addEventListener('pagehide', autosave);
+	return () => {
+		clearInterval(interval);
+		window.removeEventListener('pagehide', autosave);
+	};
+}

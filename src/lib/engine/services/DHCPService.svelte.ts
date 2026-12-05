@@ -214,9 +214,6 @@ export class DHCPService {
 				showNotice(`${this.hostName()}: Der DHCP-Server bietet nur bereits vergebene Adressen an.`);
 				return;
 			}
-			showNotice(
-				`${this.hostName()}: ${ip} ist bereits im Netz vergeben – fordere eine andere Adresse an.`
-			);
 			this.sendDiscover();
 		});
 	}

@@ -3,6 +3,11 @@
 	import DeviceSelector from '$lib/components/controls/DeviceSelector.svelte';
 	import NetworkCanvas from '$lib/components/controls/NetworkCanvas.svelte';
 	import { settings } from '$lib/states/settings.svelte';
+	import { startAutosave } from '$lib/engine/saveLoadState.svelte';
+	import { onMount } from 'svelte';
+
+	// Letztes Netz aus dem localStorage wiederherstellen und danach alle 5 s automatisch speichern
+	onMount(startAutosave);
 </script>
 
 <div class="page-layout d-flex flex-column vh-100 vw-100">

@@ -354,7 +354,7 @@
 	}
 
 	:global([data-bs-theme='light'] .window-header) {
-		background: #dbdde0;
+		background: #d2d3d4;
 		border-bottom: 1px solid #45475a;
 	}
 
@@ -377,6 +377,10 @@
 		justify-content: center;
 		width: 24px;
 		height: 24px;
+	}
+
+	:global([data-bs-theme='light']) .close-btn {
+		color: #45475a;
 	}
 
 	.close-btn:hover {

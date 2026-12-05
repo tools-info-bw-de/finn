@@ -53,7 +53,11 @@
 				class:active={view === 'dhcp'}
 				aria-current="page"
 				href="#"
-				onclick={() => (view = 'dhcp')}>DHCP</a
+				onclick={() => (view = 'dhcp')}
+				>DHCP{#if n?.useDHCP || n?.dhcp.server.enabled}<span
+						class="dhcp-dot"
+						title={n?.dhcp.server.enabled ? 'DHCP-Server aktiv' : 'Verwendet DHCP'}
+					></span>{/if}</a
 			>
 		</li>
 	</ul>
@@ -65,14 +69,20 @@
 					value={n?.name}
 					oninput={handleNameInput}
 					type="text"
-					class="form-control"
+					class="form-control form-control-sm"
 					id="name"
 				/>
 			</div>
 
 			<label for="mac" class=" col-form-label">MAC</label>
 			<div class="input-group">
-				<input value={n?.config.macAddress} disabled type="text" class="form-control" id="mac" />
+				<input
+					value={n?.config.macAddress}
+					disabled
+					type="text"
+					class="form-control form-control-sm"
+					id="mac"
+				/>
 				<CopyButton value={n?.config.macAddress} />
 			</div>
 
@@ -83,7 +93,7 @@
 						bind:value={n.config.ipAddress}
 						onchange={() => n?.dataLinkLayer.clearCaptureBuffer()}
 						type="text"
-						class="form-control"
+						class="form-control form-control-sm"
 						id="ip"
 						pattern={IPv4Pattern}
 						required
@@ -100,7 +110,7 @@
 						bind:value={n.config.netmask}
 						onchange={() => n?.dataLinkLayer.clearCaptureBuffer()}
 						type="text"
-						class="form-control no-icon {n.useDHCP
+						class="form-control form-control-sm no-icon {n.useDHCP
 							? ''
 							: n.config.netmask && !isValidNetmask(n.config.netmask)
 								? 'is-invalid'
@@ -119,7 +129,7 @@
 					<input
 						bind:value={n.config.gateway}
 						type="text"
-						class="form-control"
+						class="form-control form-control-sm"
 						id="gateway"
 						pattern={IPv4Pattern}
 						disabled={n.useDHCP}
@@ -134,7 +144,7 @@
 					<input
 						bind:value={n.config.dns}
 						type="text"
-						class="form-control"
+						class="form-control form-control-sm"
 						id="dns"
 						pattern={IPv4Pattern}
 						disabled={n.useDHCP}
@@ -307,10 +317,37 @@
 </div>
 
 <style>
+	:global([data-bs-theme='light']) .nav-link.active {
+		background-color: #ececec;
+		border-top-color: #9c9c9c;
+		border-left-color: #9c9c9c;
+		border-right-color: #9c9c9c;
+	}
+
+	:global([data-bs-theme='light']) .nav-link:hover {
+		border-bottom-color: #9c9c9c;
+	}
+
+	.nav-tabs {
+		--bs-nav-tabs-border-color: #9c9c9c;
+	}
+
 	.no-icon,
 	.was-validated > input {
 		background-image: none !important;
 		padding-right: 0 !important;
+	}
+
+	/* Punkt im Tab-Titel: DHCP wird genutzt bzw. der DHCP-Server ist aktiv */
+	.dhcp-dot {
+		display: inline-block;
+		width: 0.45rem;
+		height: 0.45rem;
+		margin-left: 0.3rem;
+		margin-bottom: 0.1rem;
+		border-radius: 50%;
+		background-color: #57c569;
+		vertical-align: middle;
 	}
 
 	.runningSwitch {

@@ -28,3 +28,7 @@ body {
 	overflow: hidden;
 	overscroll-behavior: none;
 }
+
+input:disabled {
+	color: rgb(88, 88, 88);
+}

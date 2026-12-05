@@ -6,7 +6,7 @@
 	import darklight from '$lib/assets/darklight.svg';
 	import { settings } from '$lib/states/settings.svelte';
 	import { nodes, editNode } from '$lib/states/nodes.svelte';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { Host } from '$lib/engine/Host.svelte';
 	import type { Router } from '$lib/engine/Router.svelte';
 	import { saveState, loadState, resetProject } from '$lib/engine/saveLoadState.svelte';
@@ -109,6 +109,14 @@
 		settings.mode = 'play';
 	}
 
+	onMount(() => {
+		const savedLightMode: 'auto' | 'light' | 'dark' = localStorage.getItem('lightMode') as
+			'auto' | 'light' | 'dark';
+		if (savedLightMode) {
+			settings.lightMode = savedLightMode;
+		}
+	});
+
 	$effect(() => {
 		if (settings.lightMode === 'auto') {
 			const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -117,6 +125,7 @@
 			settings.theme = settings.lightMode;
 		}
 		document.documentElement.setAttribute('data-bs-theme', settings.theme);
+		localStorage.setItem('lightMode', settings.lightMode);
 	});
 </script>
 
@@ -321,11 +330,12 @@
 					</div>
 				</div>
 
-				<span class="d-flex justify-content-center mt-3"
-					><a
+				<span class="d-flex justify-content-center mt-3">
+					<a href="https://github.com/PhiTux" target="_blank">Marco Kümmel </a>
+					&nbsp;(<a
 						href="&#x6d;&#x61;&#105;&#108;&#x74;&#x6f;&#58;&#x6d;&#x61;&#114;&#x63;&#x6f;&#46;&#107;&#117;&#101;&#x6d;&#109;&#x65;&#108;&#64;&#98;&#x73;&#x2d;&#x67;&#121;&#109;&#45;&#119;&#103;&#116;&#46;&#x73;&#101;&#109;&#105;&#110;&#97;&#114;&#45;&#x62;&#x77;&#46;&#x64;&#101;"
-						>Marco Kümmel</a
-					></span
+						>Mail</a
+					>)</span
 				>
 			</div>
 			<div class="modal-footer">

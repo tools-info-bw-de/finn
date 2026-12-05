@@ -7,5 +7,5 @@ export const settings = $state<{
 	lightMode: 'auto',
 	theme: 'light',
 	mode: 'edit',
-	speed: 80
+	speed: 70
 });

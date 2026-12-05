@@ -851,7 +851,7 @@
 					/>
 				</g>
 				<circle
-					r="8"
+					r="10"
 					fill={c.cable.transmissionColor}
 					style="--path: path('{getCablePath(
 						start.x,

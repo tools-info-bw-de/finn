@@ -40,6 +40,16 @@
 			</div>
 		{/if}
 	{/each}
+	<!-- DHCP-Server ist keine App, sondern wird in den Host-Einstellungen eingeschaltet; läuft dann immer -->
+	{#if host.dhcp.server.enabled}
+		<div class="d-flex align-items-center">
+			<span
+				class="badge"
+				style:background-color={settings.mode === 'edit' ? '#3c709e90' : '#57c56980'}
+				style:border-color={settings.mode === 'edit' ? '' : '#57c589'}>DHCP</span
+			>
+		</div>
+	{/if}
 </div>
 
 <style scoped>

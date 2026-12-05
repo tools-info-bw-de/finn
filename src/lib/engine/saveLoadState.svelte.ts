@@ -58,6 +58,9 @@ export function saveState(): string {
 				gateway: n.config.gateway,
 				dns: n.config.dns,
 				dataLinkLayerUuid: n.dataLinkLayer.uuid,
+				useDHCP: n.useDHCP || undefined,
+				// DHCP-Server nur speichern, wenn er eingeschaltet ist
+				dhcpServer: n.dhcp.server.enabled ? n.dhcp.toJSON() : undefined,
 				fileSystem: n.fileSystem.toJSON(),
 				// Dienste (Echo-/Web-Server, Browser, Client) liefern ihren Zustand per toJSON()
 				apps: n.apps.map(({ type, content }) => ({ type, content })),
@@ -189,6 +192,8 @@ export function loadState(stateString: string): void {
 					nodeData.dns,
 					nodeData.dataLinkLayerUuid
 				);
+				node.useDHCP = nodeData.useDHCP ?? false;
+				node.dhcp.restore(nodeData.dhcpServer);
 				node.loadFileSystem(
 					nodeData.fileSystem,
 					nodeData.apps.some((app: { type: AppType }) => app.type === 'web-server')

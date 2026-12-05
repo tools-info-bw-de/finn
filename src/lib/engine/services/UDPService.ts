@@ -60,6 +60,11 @@ export class UDPService implements ProtocolHandler {
 		this.networkLayer.send(datagram, destinationIp, 'UDP');
 	}
 
+	/** Sendet ein UDP-Datagramm direkt an eine MAC-Adresse im eigenen Netz (ohne ARP, z. B. DHCP). */
+	public sendToMac(datagram: UDPDatagram, destinationIp: string, destinationMac: string): void {
+		this.networkLayer.sendToMac(datagram, destinationIp, destinationMac, 'UDP');
+	}
+
 	/** Prüft ein eingehendes Paket und leitet das Datagramm an seinen Port-Handler weiter. */
 	public receive(data: unknown, srcIp: string): void {
 		if (typeof data !== 'object' || data === null) return;

@@ -1,5 +1,13 @@
 import { DataLinkLayer } from './DataLinkLayer.svelte.ts';
-import type { ARPPacket, CableEndpoint, EthernetFrame, ICMPPacket, IPPacket } from './types';
+import type {
+	ARPPacket,
+	CableEndpoint,
+	EthernetFrame,
+	ICMPPacket,
+	IPPacket,
+	TCPSegment,
+	UDPDatagram
+} from './types';
 import { SwitchPort } from './SwitchPort.ts';
 import { settings } from '../states/settings.svelte';
 import { getColorForProtocol, getPacketTrackingId } from './helpers.ts';
@@ -86,8 +94,11 @@ export class Cable {
 			return getColorForProtocol('ICMP');
 		} else {
 			if (ippacket.header.protocol === 'UDP') {
-				return getColorForProtocol('UDP');
+				return getColorForProtocol((ippacket.payload as UDPDatagram).header.protocol);
 			} else {
+				if ((ippacket.payload as TCPSegment).header.protocol === 'HTTP') {
+					return getColorForProtocol('Anwendung');
+				}
 				return getColorForProtocol('TCP');
 			}
 		}

@@ -55,6 +55,11 @@ export function ipToInt(ip: string): number {
 	return ip.split('.').reduce((acc, octet) => ((acc << 8) + parseInt(octet, 10)) >>> 0, 0);
 }
 
+// Konvertiert eine 32-Bit-Zahl in eine IP-Adresse
+export function intToIp(value: number): string {
+	return [(value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join('.');
+}
+
 // Prüft, ob zwei IPs im selben Subnetz liegen
 export function isSameSubnet(ip1: string, ip2: string, mask: string): boolean {
 	if (ip1 === '127.0.0.1' || ip2 === '127.0.0.1') {
@@ -87,9 +92,13 @@ export function getColorForProtocol(protocol: string | undefined): string {
 		case 'ERROR':
 			return '#bb0000';
 		case 'UDP':
+			return '#ff7300';
+		case 'DHCP':
+			return '#7700ff';
+		case 'DNS':
 			return '#ffa600';
 		case 'TCP':
-			return '#0000ff';
+			return '#2323ff';
 		case 'Anwendung':
 			return '#006400'; // dunkelgrün
 		default:

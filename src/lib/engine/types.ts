@@ -55,6 +55,7 @@ export interface UDPDatagram {
 		srcPort: number;
 		dstPort: number;
 		timeoutUuid?: string;
+		protocol?: 'DHCP' | 'DNS';
 	};
 	payload: Uint8Array;
 }
@@ -128,6 +129,23 @@ export interface TerminalState {
 	cursorPos: number;
 	screen: string | null; // null = noch nie geöffnet
 	running: boolean; // Befehl lief beim letzten Speichern
+}
+
+/** Feste Adresszuweisung des DHCP-Servers anhand der MAC-Adresse */
+export interface DHCPStaticLease {
+	uuid: string;
+	mac: string;
+	ip: string;
+}
+
+/** Einstellungen des DHCP-Servers eines Hosts (im Entwurfsmodus festgelegt) */
+export interface DHCPServerConfig {
+	enabled: boolean;
+	rangeStart: string;
+	rangeEnd: string;
+	gateway: string;
+	dns: string;
+	staticLeases: DHCPStaticLease[];
 }
 
 export interface DNSState {

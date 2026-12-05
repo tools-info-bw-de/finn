@@ -17,6 +17,8 @@ export class ArpService {
 
 	public table = $state<Record<string, string>>({}); // Maps IP addresses to MAC addresses
 	private pendingQueue: Map<string, PendingArpEntry> = new SvelteMap(); // Maps IP addresses to ausstehende Anfragen
+	// Laufende Adressprüfungen (ARP-Probe, z. B. nach DHCP): geprüfte IP -> Kennung + Ergebnis-Callback
+	private probes = new SvelteMap<string, { uuid: string; onResult: (inUse: boolean) => void }>();
 
 	constructor(config: NetworkConfig, dataLink: DataLinkLayer) {
 		this.config = config;
@@ -28,8 +30,39 @@ export class ArpService {
 			SimulationEventBus.getInstance().offExtinct(entry.uuid);
 			SimulationEventBus.getInstance().clearBranch(entry.uuid);
 		}
+		for (const probe of this.probes.values()) {
+			SimulationEventBus.getInstance().offExtinct(probe.uuid);
+			SimulationEventBus.getInstance().clearBranch(probe.uuid);
+		}
 		this.table = {};
 		this.pendingQueue = new SvelteMap();
+		this.probes.clear();
+	}
+
+	/**
+	 * ARP-Probe: Fragt (mit Absender-IP 0.0.0.0), ob ein anderes Gerät die IP bereits nutzt.
+	 * onResult(true) bei einer Antwort, onResult(false), wenn alle Kopien der Anfrage unbeantwortet enden.
+	 */
+	public probe(ip: string, onResult: (inUse: boolean) => void): void {
+		const uuid = crypto.randomUUID();
+		this.probes.set(ip, { uuid, onResult });
+
+		const eventBus = SimulationEventBus.getInstance();
+		eventBus.registerBranch(uuid, 1);
+		eventBus.onExtinct(uuid, () => {
+			if (this.probes.get(ip)?.uuid !== uuid) return;
+			this.probes.delete(ip);
+			onResult(false);
+		});
+
+		const request: ARPPacket = {
+			type: 'request',
+			senderIP: '0.0.0.0',
+			senderMac: this.config.macAddress,
+			targetIP: ip,
+			uuid
+		};
+		this.dataLink.send(request, 'FF:FF:FF:FF:FF:FF', 'ARP');
 	}
 
 	public resolve(
@@ -60,8 +93,22 @@ export class ArpService {
 		arpPacket: ARPPacket,
 		onPacketReadyToDeliver: (pendingPacket: IPPacket, mac: string) => void
 	): void {
-		// Update ARP table with the sender's MAC address
-		this.table[arpPacket.senderIP] = arpPacket.senderMac;
+		// Update ARP table with the sender's MAC address (nicht bei einer Probe ohne eigene Adresse)
+		if (arpPacket.senderIP !== '0.0.0.0') this.table[arpPacket.senderIP] = arpPacket.senderMac;
+
+		// Antwort auf eine eigene ARP-Probe -> die geprüfte Adresse ist bereits vergeben
+		const probe =
+			arpPacket.type === 'reply' && arpPacket.targetMac === this.config.macAddress
+				? this.probes.get(arpPacket.senderIP)
+				: undefined;
+		if (probe) {
+			const eventBus = SimulationEventBus.getInstance();
+			eventBus.suppressBranchExtinction(probe.uuid);
+			eventBus.offExtinct(probe.uuid);
+			this.probes.delete(arpPacket.senderIP);
+			probe.onResult(true);
+			return;
+		}
 
 		// answer request
 		if (arpPacket.type === 'request') {

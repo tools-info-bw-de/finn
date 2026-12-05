@@ -25,11 +25,13 @@ import { FileSystem, type SavedFileSystem } from './FileSystem.svelte';
 import { defaultFiles } from './defaultWebsite';
 import { WEB_ROOT } from './http';
 import { SimpleClientService } from './services/SimpleClientService.svelte';
+import { DHCPService } from './services/DHCPService.svelte';
 import { nodeSpawn } from '$lib/states/nodes.svelte';
 
 // Ist entweder ein Notebook oder ein Rechner - wird nur durch den "type" unterschieden!
 export class Host implements NetworkNode {
 	public uuid: string = crypto.randomUUID();
+	public useDHCP = $state<boolean>(false);
 	public name = $state<string>('');
 	public config: NetworkConfig;
 	public type: 'notebook' | 'desktop';
@@ -50,6 +52,7 @@ export class Host implements NetworkNode {
 	public echoServer: EchoServerService;
 	public webServer: WebServerService;
 	public webBrowser: WebBrowserService;
+	public dhcp: DHCPService;
 	// Startet leer; die Standard-Website wird erst mit dem Webserver angelegt
 	public fileSystem = new FileSystem();
 
@@ -100,6 +103,7 @@ export class Host implements NetworkNode {
 			this.icmp
 		);
 		this.webBrowser = new WebBrowserService(this.tcp, this.dns);
+		this.dhcp = new DHCPService(this.udp, this.config, () => this.name, this.arpService);
 
 		this.dataLinkLayer.upperLayer = this.networkLayer;
 		this.networkLayer.lowerLayer = this.dataLinkLayer;
@@ -191,6 +195,19 @@ export class Host implements NetworkNode {
 	}
 
 	/**
+	 * Start der Simulation: DHCP-Server vergessen alte Vergaben, DHCP-Clients holen sich eine Adresse.
+	 * Erst alle Server zurücksetzen, dann die Clients starten (siehe Navbar).
+	 */
+	public resetDhcpServer(): void {
+		this.dhcp.resetLeases();
+	}
+
+	public startDhcpClient(): void {
+		if (this.useDHCP) this.dhcp.startClient();
+		else this.dhcp.stopClient();
+	}
+
+	/**
 	 * Lädt ein gespeichertes Dateisystem. Die Standard-Website ist nur dann die Grundlage,
 	 * wenn der Host einen Webserver hat (so wurde auch gespeichert).
 	 */
@@ -200,6 +217,7 @@ export class Host implements NetworkNode {
 	}
 
 	public dispose(): void {
+		this.dhcp.dispose();
 		this.echoServer.dispose();
 		this.webServer.dispose();
 		this.webBrowser.dispose();

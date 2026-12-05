@@ -6,6 +6,7 @@
 	import darklight from '$lib/assets/darklight.svg';
 	import { settings } from '$lib/states/settings.svelte';
 	import { nodes, editNode } from '$lib/states/nodes.svelte';
+	import { untrack } from 'svelte';
 	import type { Host } from '$lib/engine/Host.svelte';
 	import type { Router } from '$lib/engine/Router.svelte';
 	import { saveState, loadState, resetProject } from '$lib/engine/saveLoadState.svelte';
@@ -15,13 +16,27 @@
 
 	$effect(() => {
 		if (settings.mode === 'play') {
-			newCable.adding = false;
-			newCable.uuids = [];
+			// Nur der Moduswechsel soll diesen Effekt auslösen. Alles Weitere ohne Abhängigkeits-
+			// verfolgung: ARP-Tabellen und DHCP ändern sich während der Simulation ständig und
+			// würden den Start sonst immer wieder neu anstoßen (Endlosschleife bei DHCP).
+			untrack(() => {
+				newCable.adding = false;
+				newCable.uuids = [];
 
-			emptyARPTables();
-			editNode.uuid = '';
+				emptyARPTables();
+				clearCaptureBuffers(); // vor DHCP, damit dessen Pakete im neuen Mitschnitt stehen
+				editNode.uuid = '';
+				startDhcp();
+			});
 		}
 	});
+
+	/** Beim Start der Simulation: erst alle DHCP-Server zurücksetzen, dann die Clients starten. */
+	function startDhcp() {
+		const hosts = nodes.filter((n) => n.type === 'notebook' || n.type === 'desktop') as Host[];
+		hosts.forEach((h) => h.resetDhcpServer());
+		hosts.forEach((h) => h.startDhcpClient());
+	}
 
 	function emptyARPTables() {
 		for (const node of nodes) {
@@ -31,6 +46,17 @@
 				(node as Router).interfaces.forEach((iface) => {
 					iface.networkLayer.arpService.emptyTable();
 				});
+			}
+		}
+	}
+
+	/** Mitschnitte (Sniffer) aller Geräte leeren; die Nummerierung beginnt wieder bei 1. */
+	function clearCaptureBuffers() {
+		for (const node of nodes) {
+			if (node.type === 'notebook' || node.type === 'desktop') {
+				(node as Host).dataLinkLayer.clearCaptureBuffer();
+			} else if (node.type === 'router') {
+				(node as Router).interfaces.forEach((iface) => iface.dataLinkLayer.clearCaptureBuffer());
 			}
 		}
 	}

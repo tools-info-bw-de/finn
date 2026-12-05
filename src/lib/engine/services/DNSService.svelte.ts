@@ -194,7 +194,12 @@ export class DNSService implements UDPPortHandler {
 
 		this.udpService.send(
 			{
-				header: { srcPort: pending.sourcePort, dstPort: DNS_PORT, timeoutUuid: id },
+				header: {
+					srcPort: pending.sourcePort,
+					dstPort: DNS_PORT,
+					timeoutUuid: id,
+					protocol: 'DNS'
+				},
 				payload: encodeMessage(query)
 			},
 			pending.serverIp
@@ -231,6 +236,7 @@ export class DNSService implements UDPPortHandler {
 				header: {
 					srcPort: DNS_PORT,
 					dstPort: request.header.srcPort,
+					protocol: 'DNS',
 					timeoutUuid: request.header.timeoutUuid ?? response.id
 				},
 				payload: encodeMessage(response)
@@ -370,6 +376,7 @@ export class DNSService implements UDPPortHandler {
 				header: {
 					srcPort: DNS_PORT,
 					dstPort: request.header.srcPort,
+					protocol: 'DNS',
 					timeoutUuid: request.header.timeoutUuid ?? query.id
 				},
 				payload: encodeMessage(response)

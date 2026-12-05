@@ -11,9 +11,9 @@
 	} from '$lib/engine/types';
 	import type { capturedPackage } from '$lib/engine/DataLinkLayer.svelte';
 	import { nodes } from '$lib/states/nodes.svelte';
-	import { getColorForProtocol } from '$lib/engine/helpers';
+	import { getColorForProtocol, isValidIPv4 } from '$lib/engine/helpers';
+	import { decodeDHCPMessage, type DHCPMessage } from '$lib/engine/services/DHCPService.svelte';
 	import { tick } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
 
 	let {
 		snifferView,
@@ -103,7 +103,9 @@
 			protocol = 'ARP';
 			if (arpPayload.type === 'request') {
 				detail =
-					'Suche nach MAC für IP ' +
+					(arpPayload.senderIP === '0.0.0.0'
+						? 'Prüfung, ob IP bereits vergeben ist: '
+						: 'Suche nach MAC für IP ') +
 					arpPayload.targetIP +
 					' [op=REQUEST, sender=' +
 					arpPayload.senderMac +
@@ -170,7 +172,9 @@
 
 				// Lies den Payload
 				const payload = new TextDecoder().decode(udpDatagram.payload);
-				const isDnsPacket = udpDatagram.header.srcPort === 53 || udpDatagram.header.dstPort === 53;
+				// Anwendungsprotokoll steht im UDP-Header (vom sendenden Dienst gesetzt)
+				const isDnsPacket = udpDatagram.header.protocol === 'DNS';
+				if (udpDatagram.header.protocol) protocolColor = udpDatagram.header.protocol;
 				let payloadObject: unknown;
 				try {
 					payloadObject = JSON.parse(payload);
@@ -178,7 +182,19 @@
 					payloadObject = undefined;
 				}
 
-				if (isDnsPacket && isObject(payloadObject) && typeof payloadObject.name === 'string') {
+				const dhcpMessage =
+					udpDatagram.header.protocol === 'DHCP'
+						? decodeDHCPMessage(udpDatagram.payload)
+						: undefined;
+				if (dhcpMessage) {
+					protocol = 'DHCP';
+					layer = 'Anwendung';
+					detail = DHCPtoShortString(dhcpMessage);
+				} else if (
+					isDnsPacket &&
+					isObject(payloadObject) &&
+					typeof payloadObject.name === 'string'
+				) {
 					const name = payloadObject.name;
 					protocol = 'DNS';
 					layer = 'Anwendung';
@@ -342,6 +358,38 @@
 	}
 
 	/** Kurzer Text für eine DNS-Nachricht (JSON); leer, wenn sie nicht lesbar ist. */
+	/** Helle Protokollfarben (UDP, DNS) brauchen schwarze Schrift. */
+	function needsDarkText(protocol: string | undefined): boolean {
+		return protocol === 'UDP' || protocol === 'DNS';
+	}
+
+	/** Kurztext einer DHCP-Nachricht (DORA). */
+	function DHCPtoShortString(m: DHCPMessage): string {
+		switch (m.op) {
+			case 'DISCOVER':
+				return `Suche DHCP-Server`;
+			case 'OFFER':
+				return `DHCP (${m.serverIp}) bietet ${m.yourIp} an`;
+			case 'REQUEST':
+				return `Ich möchte ${m.requestedIp} (von DHCP ${m.serverIp})`;
+			case 'ACK':
+				return `Bestätige ${m.yourIp} für ${m.clientMac}`;
+			case 'NAK':
+				return `DHCP Nak: Anfrage von ${m.clientMac} abgelehnt`;
+			case 'DECLINE':
+				return `Abgelehnt: ${m.requestedIp} ist bereits vergeben`;
+		}
+	}
+
+	function shortApplicationText(protocol: string, data: Uint8Array, text: string): string {
+		if (protocol === 'DNS') return DNStoShortString(text) || text;
+		if (protocol === 'DHCP') {
+			const message = decodeDHCPMessage(data);
+			return message ? DHCPtoShortString(message) : text;
+		}
+		return text;
+	}
+
 	function DNStoShortString(payload: string): string {
 		let data: unknown;
 		try {
@@ -405,7 +453,9 @@
 					endpointType: 'IP',
 					text:
 						arp.type === 'request'
-							? `${arp.senderIP} sucht MAC für ${arp.targetIP}`
+							? arp.senderIP === '0.0.0.0'
+								? `Prüft, ob ${arp.targetIP} schon vergeben ist`
+								: `${arp.senderIP} sucht MAC für ${arp.targetIP}`
 							: `${arp.senderIP} hat MAC ${arp.senderMac}`
 				};
 			}
@@ -440,7 +490,6 @@
 			}
 			case 'udp': {
 				const { header, payload } = layer.data;
-				const isDns = header.srcPort === 53 || header.dstPort === 53;
 				return {
 					title: 'UDP',
 					color: 'UDP',
@@ -449,7 +498,11 @@
 					endpointType: 'Port',
 					inner:
 						payload.length > 0
-							? { kind: 'application', protocol: isDns ? 'DNS' : 'Daten', data: payload }
+							? {
+									kind: 'application',
+									protocol: header.protocol ?? 'Daten',
+									data: payload
+								}
 							: undefined
 				};
 			}
@@ -472,9 +525,10 @@
 				const text = new TextDecoder().decode(layer.data);
 				return {
 					title: layer.protocol,
-					// DNS in der UDP-Farbe (gelb), damit es sich deutlich von echten Nutzdaten (grün) abhebt
-					color: layer.protocol === 'DNS' ? 'UDP' : 'Anwendung',
-					text: (layer.protocol === 'DNS' && DNStoShortString(text)) || text
+					// DNS/DHCP mit eigener Farbe, damit sie sich von echten Nutzdaten (grün) und voneinander abheben
+					color:
+						layer.protocol === 'DNS' || layer.protocol === 'DHCP' ? layer.protocol : 'Anwendung',
+					text: shortApplicationText(layer.protocol, layer.data, text)
 				};
 			}
 		}
@@ -596,6 +650,19 @@
 							]
 						};
 					}
+				} else if (layer.protocol === 'DHCP' && decodeDHCPMessage(layer.data)) {
+					const m = decodeDHCPMessage(layer.data)!;
+					const rows: DetailSection['rows'] = [
+						{ label: 'Nachricht', value: `DHCP ${m.op}` },
+						{ label: 'Client-MAC', value: m.clientMac }
+					];
+					if (m.requestedIp) rows.push({ label: 'Gewünschte IP', value: m.requestedIp });
+					if (m.yourIp) rows.push({ label: 'Zugewiesene IP', value: m.yourIp });
+					if (m.serverIp) rows.push({ label: 'DHCP-Server', value: m.serverIp });
+					if (m.netmask) rows.push({ label: 'Netzmaske', value: m.netmask });
+					if (m.gateway) rows.push({ label: 'Gateway', value: m.gateway });
+					if (m.dns) rows.push({ label: 'DNS-Server', value: m.dns });
+					return { title: `Anwendung (${layer.protocol})`, rows };
 				} else {
 					return {
 						title: `Anwendung (${layer.protocol})`,
@@ -622,32 +689,75 @@
 
 	let selectedPacket = $derived(captureBuffer?.find((p) => p.number === detailsNumber));
 
-	let sequenceDeviceList = $derived.by(() => {
-		// Listet alle Geräte, die im CaptureBuffer vorkommen (außer ARP-Meldungen)
-		if (!captureBuffer) return [];
-		const devices = new SvelteSet<string>();
-		for (const packet of captureBuffer) {
-			const frame = packet.frame;
-			if (frame.header.type === 'IP') {
-				const ipPacket = frame.payload as IPPacket;
-				devices.add(ipPacket.header.srcIp);
-				devices.add(ipPacket.header.dstIp);
-			}
-		}
-		return Array.from(devices);
-	});
+	function hostByMac(mac: string): Host | undefined {
+		return nodes.find(
+			(n) =>
+				(n.type === 'notebook' || n.type === 'desktop') && (n as Host).config.macAddress === mac
+		) as Host | undefined;
+	}
+
+	/**
+	 * Spalte (Gerät) eines Endpunkts im Sequenzdiagramm.
+	 * - MAC gehört zu einem Host: Spalte = dieser Host (Schlüssel über die MAC). Damit landen auch
+	 *   Pakete mit 0.0.0.0 oder an eine (noch) angebotene/abgelehnte DHCP-Adresse bei ihm.
+	 * - Sonst (Router, Broadcast): Spalte = IP aus dem Paket, damit weitergeleitete Pakete
+	 *   weiterhin den eigentlichen Absender/Empfänger hinter dem Router zeigen.
+	 */
+	function sequenceEndpoint(ip: string, mac: string): string {
+		return hostByMac(mac) ? `mac|${mac}` : ip;
+	}
+
+	/** Überschrift einer Spalte: bei Hosts immer die aktuelle IP (live, ändert sich z. B. durch DHCP). */
+	function sequenceLabel(device: string): string {
+		if (!device.startsWith('mac|')) return device;
+		const ip = hostByMac(device.slice(4))?.config.ipAddress;
+		return ip && isValidIPv4(ip) ? ip : '0.0.0.0';
+	}
 
 	let sequencePackages = $derived.by(() => {
 		if (!captureBuffer) return [];
 		return captureBuffer
 			.filter((p) => p.frame.header.type === 'IP')
 			.map((p) => {
-				// number wird für die Auswahl per Klick (detailsNumber) benötigt
-				return { number: p.number, ip: p.frame.payload as IPPacket };
+				const ip = p.frame.payload as IPPacket;
+				return {
+					number: p.number, // für die Auswahl per Klick (detailsNumber)
+					ip,
+					src: sequenceEndpoint(ip.header.srcIp, p.frame.header.srcMac),
+					dst: sequenceEndpoint(ip.header.dstIp, p.frame.header.dstMac)
+				};
 			});
 	});
 
-	const SequenceColWidth = 150; // px
+	// Alle Geräte (Spalten) in der Reihenfolge ihres ersten Auftretens (ohne ARP-Meldungen)
+	let sequenceDeviceList = $derived.by(() => {
+		const devices: string[] = [];
+		for (const { src, dst } of sequencePackages) {
+			if (!devices.includes(src)) devices.push(src);
+			if (!devices.includes(dst)) devices.push(dst);
+		}
+		return devices;
+	});
+
+	const SequenceMinColWidth = 150; // px; reicht der Platz nicht, wird horizontal gescrollt
+	const SequenceMaxColWidth = 200; // px
+	const SequencePaddingX = 16; // px: seitliches Padding von .sequence-content (2 × 0.5rem)
+
+	// Breite des sichtbaren Bereichs (ändert sich mit der Fenstergröße)
+	let sequenceViewportWidth = $state(0);
+
+	// Spalten teilen sich den Platz, aber jeweils mindestens 150 und höchstens 200 px
+	let SequenceColWidth = $derived(
+		Math.round(
+			Math.min(
+				Math.max(
+					(sequenceViewportWidth - SequencePaddingX) / Math.max(sequenceDeviceList.length, 1),
+					SequenceMinColWidth
+				),
+				SequenceMaxColWidth
+			)
+		)
+	);
 
 	function sequencePosition(ip: string): number {
 		const index = sequenceDeviceList.indexOf(ip);
@@ -656,8 +766,9 @@
 	}
 
 	const SequenceRowHeight = 32; // px pro Paket
-	const SequenceArrowHead = 9; // px Länge der Pfeilspitze
-	const SequenceMaxTextLength = 40;
+	const SequenceArrowHead = 13; // px Länge der Pfeilspitze
+	const SequenceMinTextWidth = 250; // px Mindestbreite der Pfeilbeschriftung
+	const SequenceArrowHalfWidth = 7; // px halbe Breite der Pfeilspitze
 
 	/**
 	 * Kurzbeschreibung wie im packagePreview: Text der innersten Schicht.
@@ -667,7 +778,6 @@
 		let preview = describeLayer({ kind: 'ip', data: ip });
 		while (preview.inner) preview = describeLayer(preview.inner);
 		let text = (preview.text ?? preview.title).split('\n')[0].trim();
-		if (text.length > SequenceMaxTextLength) text = text.slice(0, SequenceMaxTextLength - 1) + '…';
 		return { text, color: preview.color };
 	}
 
@@ -730,7 +840,7 @@
 	<div class="package" style="border-color: {getColorForProtocol(preview.color)};">
 		<div
 			class="p-header"
-			style="background-color: {getColorForProtocol(preview.color)}; {preview.color === 'UDP'
+			style="background-color: {getColorForProtocol(preview.color)}; {needsDarkText(preview.color)
 				? 'color: black !important;'
 				: ''}"
 		>
@@ -764,7 +874,12 @@
 	{#if snifferView === 'sequence'}
 		<!-- Kopfzeile und SVG liegen im selben Scroll-Container -> scrollen gemeinsam nach rechts.
 		     tableScroll/onTableScroll wiederverwendet: automatisch mitscrollen nur, wenn man unten ist. -->
-		<div class="sequence-scroll" bind:this={tableScroll} onscroll={onTableScroll}>
+		<div
+			class="sequence-scroll"
+			bind:this={tableScroll}
+			bind:clientWidth={sequenceViewportWidth}
+			onscroll={onTableScroll}
+		>
 			<div class="sequence-content">
 				<div
 					class="sequenceDeviceList"
@@ -774,7 +889,7 @@
 					{#each sequenceDeviceList as device (device)}
 						<div>
 							<div class="device">
-								{device}
+								{sequenceLabel(device)}
 							</div>
 						</div>
 					{/each}
@@ -788,14 +903,15 @@
 					{/each}
 
 					<!-- ein waagerechter Pfeil pro Paket -->
-					{#each sequencePackages as { number, ip }, k (number)}
-						{@const x1 = sequencePosition(ip.header.srcIp)}
-						{@const x2 = sequencePosition(ip.header.dstIp)}
+					{#each sequencePackages as { number, ip, src, dst }, k (number)}
+						{@const x1 = sequencePosition(src)}
+						{@const x2 = sequencePosition(dst)}
 						{@const dir = x2 >= x1 ? 1 : -1}
 						{@const top = k * SequenceRowHeight}
 						{@const y = top + SequenceRowHeight * 0.72}
 						{@const { text, color } = sequenceDescription(ip)}
 						{@const stroke = getColorForProtocol(color)}
+						{@const textWidth = Math.max(Math.abs(x2 - x1), SequenceMinTextWidth)}
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 						<g
 							data-number={number}
@@ -803,10 +919,19 @@
 							class:selected={number === detailsNumber}
 							onclick={() => (detailsNumber = number)}
 						>
-							<title>Nr. {number}: {ip.header.srcIp} → {ip.header.dstIp}</title>
+							<title>Nr. {number}: {ip.header.srcIp} → {ip.header.dstIp}&#10;{text}</title>
 							<!-- unsichtbare Fläche über die ganze Zeile: macht die Zeile anklickbar -->
 							<rect class="hit" x="0" y={top} width={sequenceWidth} height={SequenceRowHeight} />
-							<text x={(x1 + x2) / 2} y={y - 6} text-anchor="middle">{text}</text>
+							<!-- Text so breit wie der Pfeil, mindestens aber SequenceMinTextWidth (ragt bei kurzen
+							     Pfeilen links/rechts hinaus); zu lang -> mit … gekürzt (voller Text im Tooltip) -->
+							<foreignObject
+								x={Math.max(0, Math.min((x1 + x2) / 2 - textWidth / 2, sequenceWidth - textWidth))}
+								y={top}
+								width={textWidth}
+								height={y - top - 3}
+							>
+								<div class="message-text"><span>{text}</span></div>
+							</foreignObject>
 							<line
 								{x1}
 								y1={y}
@@ -816,8 +941,8 @@
 								stroke-width="2"
 							/>
 							<polygon
-								points="{x2},{y} {x2 - dir * SequenceArrowHead},{y - 5} {x2 -
-									dir * SequenceArrowHead},{y + 5}"
+								points="{x2},{y} {x2 - dir * SequenceArrowHead},{y - SequenceArrowHalfWidth} {x2 -
+									dir * SequenceArrowHead},{y + SequenceArrowHalfWidth}"
 								fill={stroke}
 							/>
 						</g>
@@ -844,8 +969,9 @@
 						{@const { number, time, srcIp, dstIp, protocol, layer, detail, protocolColor } =
 							spyPacket(packet)}
 						<tr
-							style="background-color: {getColorForProtocol(protocolColor)}70; {protocolColor ===
-							'UDP'
+							style="background-color: {getColorForProtocol(protocolColor)}70; {needsDarkText(
+								protocolColor
+							)
 								? 'color: black !important;'
 								: ''}"
 							data-number={number}
@@ -963,8 +1089,20 @@
 		cursor: pointer;
 	}
 
-	.message text {
-		fill: currentColor;
+	.message-text {
+		height: 100%;
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		padding: 0 2px;
+		line-height: 1.2;
+	}
+
+	.message-text > span {
+		max-width: 100%;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.message .hit {
@@ -984,6 +1122,7 @@
 		width: fit-content;
 		border-radius: 4px;
 		padding: 0rem 0.4rem;
+		color: white;
 	}
 
 	.sniffer:focus {

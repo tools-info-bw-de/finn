@@ -49,6 +49,14 @@ export class NetworkLayer implements LayerInterface {
 			payload
 		};
 
+		// Broadcast im eigenen Netz (z. B. DHCP): ohne ARP direkt an alle (FF:FF:FF:FF:FF:FF).
+		// Ohne eigene Adresse (DHCP-Client vor der Zuweisung) ist der Absender 0.0.0.0.
+		if (destinationIp === '255.255.255.255') {
+			if (!isValidIPv4(this.config.ipAddress)) ipPacket.header.srcIp = '0.0.0.0';
+			this.lowerLayer?.send(ipPacket, 'FF:FF:FF:FF:FF:FF', 'IP');
+			return;
+		}
+
 		if (destinationIp === '127.0.0.1' || destinationIp === this.config.ipAddress) {
 			ipPacket.header.srcIp = ipPacket.header.dstIp;
 			// Loopback asynchron zustellen (wie über eine Warteschlange im echten Netzwerk-Stack).
@@ -133,6 +141,24 @@ export class NetworkLayer implements LayerInterface {
 		);
 	}
 
+	/**
+	 * Sendet direkt an eine bekannte MAC-Adresse im eigenen Netz, ohne ARP.
+	 * Nötig für DHCP-Antworten an einen Client, der noch keine Adresse hat und daher
+	 * nicht auf ARP antworten kann (RFC 2131, Abschnitt 4.1).
+	 */
+	public sendToMac(
+		payload: ICMPPacket | UDPDatagram | TCPSegment,
+		destinationIp: string,
+		destinationMac: string,
+		protocol: 'ICMP' | 'UDP' | 'TCP'
+	): void {
+		const ipPacket: IPPacket = {
+			header: { srcIp: this.config.ipAddress, dstIp: destinationIp, protocol, ttl: 64 },
+			payload
+		};
+		this.lowerLayer?.send(ipPacket, destinationMac, 'IP');
+	}
+
 	private describeOriginal(packet: IPPacket): ICMPPacket['original'] {
 		const protocol = packet.header.protocol;
 		if (protocol === 'ICMP') {
@@ -157,10 +183,16 @@ export class NetworkLayer implements LayerInterface {
 		// otherwise it's an IP packet
 		const ipPacket = packet as IPPacket;
 
+		// Ohne eigene Adresse (DHCP-Client während der Vergabe) werden UDP-Pakete angenommen, die
+		// direkt an die eigene MAC gingen: z. B. DHCP-Offer/-Ack an die angebotene IP.
+		const isUnconfiguredUdp =
+			!isValidIPv4(this.config.ipAddress) && ipPacket.header.protocol === 'UDP';
+
 		const isForMe =
 			ipPacket.header.dstIp === this.config.ipAddress ||
 			ipPacket.header.dstIp === '127.0.0.1' ||
-			ipPacket.header.dstIp === '255.255.255.255';
+			ipPacket.header.dstIp === '255.255.255.255' ||
+			isUnconfiguredUdp;
 
 		if (isForMe) {
 			const handler = this.protocolHandlers.get(ipPacket.header.protocol);

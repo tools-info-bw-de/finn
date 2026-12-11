@@ -175,8 +175,6 @@ export function loadState(stateString: string): void {
 		pan.x = state.canvas.pan.x;
 		pan.y = state.canvas.pan.y;
 		zoom.value = state.canvas.zoom;
-		nodeSpawn.x = state.nodeSpawn.x;
-		nodeSpawn.y = state.nodeSpawn.y;
 
 		// Nodes
 		for (const nodeData of state.nodes) {
@@ -268,8 +266,6 @@ export function resetProject() {
 	editNode.uuid = '';
 	nodeToSniff.nodeUuid = '';
 	nodeToSniff.dataLinkLayerUuid = '';
-	nodeSpawn.x = 0;
-	nodeSpawn.y = 0;
 
 	highlightedCable.uuid = '';
 	newCable.adding = false;

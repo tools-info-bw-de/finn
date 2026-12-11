@@ -46,13 +46,14 @@
 	const MIN_ZOOM = 0.3;
 	const MAX_ZOOM = 2.0;
 
-	function updateNodeSpawn() {
-		nodeSpawn.x = (viewportEl.clientWidth / 6 - pan.x) / zoom.value;
-		nodeSpawn.y = (viewportEl.clientHeight / 5 - pan.y) / zoom.value;
-	}
+	// Neue Knoten erscheinen immer im sichtbaren Bereich (links oben, etwas eingerückt) – wird bei
+	// jeder Änderung von Pan, Zoom oder Fenstergröße neu berechnet, auch nach "Neues Projekt"/Laden.
+	$effect(() => {
+		nodeSpawn.x = (viewportWidth / 6 - pan.x) / zoom.value;
+		nodeSpawn.y = (viewportHeight / 5 - pan.y) / zoom.value;
+	});
 
 	onMount(() => {
-		updateNodeSpawn();
 		return () => cancelLongPress();
 	});
 
@@ -184,7 +185,6 @@
 		pan.y = mouseY - (mouseY - pan.y) * scaleChange;
 
 		zoom.value = newZoom;
-		updateNodeSpawn();
 	}
 
 	// 2. Klick auf den Hintergrund (Karten-Pan starten)
@@ -340,7 +340,6 @@
 					pan.x = view.x;
 					pan.y = view.y;
 					zoom.value = view.zoom;
-					updateNodeSpawn();
 				}
 				return;
 			}
@@ -360,7 +359,6 @@
 		if (isPanning) {
 			pan.x = startPan.x + dx;
 			pan.y = startPan.y + dy;
-			updateNodeSpawn();
 		} else if (draggingNodeUuid && settings.mode === 'edit') {
 			// Prüfen, ob große Entfernung bewegt wird, oder nur geklickt wird
 			if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {

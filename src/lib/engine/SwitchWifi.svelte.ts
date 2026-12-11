@@ -2,7 +2,7 @@ import { SwitchPort } from './SwitchPort';
 import type { ARPPacket, EthernetFrame, NetworkNode } from './types';
 import { Cable } from './Cable.svelte';
 import { SimulationEventBus } from './SimulationEventBus';
-import { nodeSpawn } from '$lib/states/nodes.svelte';
+import { spawnPosition } from '$lib/states/nodes.svelte';
 
 export interface MacTableEntry {
 	mac: string;
@@ -24,8 +24,9 @@ export class SwitchWifi implements NetworkNode {
 	constructor(name: string) {
 		this.name = name;
 		this.type = 'switch';
-		this.x = nodeSpawn.x;
-		this.y = nodeSpawn.y;
+		const spawn = spawnPosition();
+		this.x = spawn.x;
+		this.y = spawn.y;
 	}
 
 	// Method to add a port to the switch

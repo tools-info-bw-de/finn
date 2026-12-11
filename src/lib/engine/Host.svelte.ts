@@ -28,7 +28,7 @@ import { SimpleClientService } from './services/SimpleClientService.svelte';
 import { DHCPService } from './services/DHCPService.svelte';
 import { EmailServerService } from './services/EmailServerService.svelte';
 import { EmailClientService } from './services/EmailClientService.svelte';
-import { nodeSpawn } from '$lib/states/nodes.svelte';
+import { spawnPosition } from '$lib/states/nodes.svelte';
 
 // Ist entweder ein Notebook oder ein Rechner - wird nur durch den "type" unterschieden!
 export class Host implements NetworkNode {
@@ -76,8 +76,9 @@ export class Host implements NetworkNode {
 
 		this.name = name;
 		this.type = type;
-		this.x = nodeSpawn.x;
-		this.y = nodeSpawn.y;
+		const spawn = spawnPosition();
+		this.x = spawn.x;
+		this.y = spawn.y;
 
 		this.dataLinkLayer = new DataLinkLayer(this.config);
 		if (dataLinkLayerUuid) this.dataLinkLayer.uuid = dataLinkLayerUuid;

@@ -3,7 +3,7 @@ import type { NetworkNode } from './types';
 import { getPacketTrackingId, ipToInt } from './helpers';
 import { RouterInterface } from './RouterInterface.svelte';
 import { SimulationEventBus } from './SimulationEventBus';
-import { nodeSpawn } from '$lib/states/nodes.svelte';
+import { spawnPosition } from '$lib/states/nodes.svelte';
 import { removeCable } from '$lib/states/cables.svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
@@ -46,8 +46,9 @@ export class Router implements NetworkNode {
 		this.uuid = crypto.randomUUID();
 		this.name = name;
 		this.type = 'router';
-		this.x = nodeSpawn.x;
-		this.y = nodeSpawn.y;
+		const spawn = spawnPosition();
+		this.x = spawn.x;
+		this.y = spawn.y;
 
 		// Der Parameter loadInterfaces gibt an, wie viele Interfaces aus der Datei geladen werden sollen.
 		// Wenn er 0 ist, werden 2 leere Default-Interfaces erzeugt (Standard).

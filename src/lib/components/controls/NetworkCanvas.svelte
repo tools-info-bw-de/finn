@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { nodes, editNode, nodeToSniff, nodeSpawn, windows } from '$lib/states/nodes.svelte';
+	import {
+		nodes,
+		editNode,
+		nodeToSniff,
+		nodeSpawn,
+		windows,
+		jitter
+	} from '$lib/states/nodes.svelte';
 	import { cables, highlightedCable, newCable, removeCable } from '$lib/states/cables.svelte';
 	import cable from '$lib/assets/cable.png';
 	import notebook from '$lib/assets/laptop.png';
@@ -555,8 +562,8 @@
 					nodeUuid: node.uuid,
 					isSniffer: false,
 					snifferView: 'sequence',
-					x: 100,
-					y: 100,
+					x: 100 + jitter(40),
+					y: 100 + jitter(40),
 					width: 500,
 					height: 400,
 					open: true,
@@ -745,8 +752,8 @@
 				isSniffer: true,
 				sniffedNode: n.uuid,
 				snifferView: 'sequence',
-				x: 150,
-				y: 150,
+				x: 150 + jitter(40),
+				y: 150 + jitter(40),
 				width: 750,
 				height: 450,
 				open: true,

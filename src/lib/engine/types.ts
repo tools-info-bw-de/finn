@@ -73,7 +73,7 @@ export interface TCPSegment {
 			FIN: boolean;
 			RST: boolean;
 		};
-		protocol?: 'HTTP';
+		protocol?: 'HTTP' | 'SMTP' | 'IMAP';
 	};
 	payload: Uint8Array;
 }
@@ -199,14 +199,43 @@ export interface SimpleClientState {
 	serverPort: number;
 }
 
+/** E-Mail-Server: Mail-Domain, Konten mit Postfächern (siehe EmailServerService) */
+export interface EmailServerState {
+	serverRunning: boolean;
+	domain: string;
+}
+
+/** E-Mail-Client: eingerichtetes Konto, Posteingang und Gesendet (siehe EmailClientService) */
+export interface EmailClientState {
+	account: EmailAccount | null;
+}
+
+export interface EmailAccount {
+	name: string; // Anzeigename
+	email: string;
+	server: string; // SMTP-Server (IP oder Domainname); dort werden die Mails auch abgerufen
+	username: string;
+	password: string;
+}
+
 export type AppType =
-	'terminal' | 'dns' | 'echo-server' | 'simple-client' | 'web-server' | 'web-browser' | 'editor';
+	| 'terminal'
+	| 'dns'
+	| 'echo-server'
+	| 'simple-client'
+	| 'web-server'
+	| 'web-browser'
+	| 'editor'
+	| 'email-server'
+	| 'email-client';
 export type AppName = AppType | '';
 
 export type App =
 	| { type: 'terminal'; content: TerminalState }
 	| { type: 'dns'; content: DNSState }
 	| { type: 'echo-server'; content: EchoServerState }
+	| { type: 'email-server'; content: EmailServerState }
+	| { type: 'email-client'; content: EmailClientState }
 	| { type: 'simple-client'; content: SimpleClientService }
 	| { type: 'web-server'; content: WebServerState }
 	| { type: 'web-browser'; content: WebBrowserState }

@@ -8,7 +8,8 @@
 	const relevantApps: SvelteMap<string, string> = new SvelteMap<string, string>()
 		.set('dns', 'DNS')
 		.set('web-server', 'WWW')
-		.set('echo-server', 'Echo');
+		.set('echo-server', 'Echo')
+		.set('email-server', 'Mail');
 
 	function isAppRunning(app: { type: string; content: unknown }): boolean {
 		if (app.type === 'dns') {
@@ -17,6 +18,8 @@
 			return host.webServer.serverRunning;
 		} else if (app.type === 'echo-server') {
 			return host.echoServer.serverRunning;
+		} else if (app.type === 'email-server') {
+			return host.emailServer.serverRunning;
 		}
 		return false;
 	}

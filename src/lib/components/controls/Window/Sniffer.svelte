@@ -13,6 +13,7 @@
 	import { nodes } from '$lib/states/nodes.svelte';
 	import { getColorForProtocol, isValidIPv4 } from '$lib/engine/helpers';
 	import { decodeDHCPMessage, type DHCPMessage } from '$lib/engine/services/DHCPService.svelte';
+	import { mailShortText } from '$lib/engine/mail';
 	import { tick } from 'svelte';
 
 	let {
@@ -224,7 +225,9 @@
 							payloadObject.recordType === 'MX' &&
 							typeof payloadObject.mxDomain === 'string'
 						) {
-							detail = `Mailserver für ${name} ist ${payloadObject.mxDomain}`;
+							detail =
+								`Mailserver für ${name} ist ${payloadObject.mxDomain}` +
+								(typeof payloadObject.address === 'string' ? ` (${payloadObject.address})` : '');
 						}
 					}
 				}
@@ -387,6 +390,7 @@
 			const message = decodeDHCPMessage(data);
 			return message ? DHCPtoShortString(message) : text;
 		}
+		if (protocol === 'SMTP' || protocol === 'IMAP') return mailShortText(text);
 		return text;
 	}
 
@@ -411,7 +415,7 @@
 		} else if (data.kind === 'query' && data.recordType === 'MX') {
 			return `Suche Mailserver für ${data.name}`;
 		} else if (data.kind === 'response' && data.recordType === 'MX') {
-			return `Mailserver für ${data.name} ist ${data.mxDomain}`;
+			return `Mailserver für ${data.name} ist ${data.mxDomain}${data.address ? ' (' + data.address + ')' : ''}`;
 		}
 
 		return '';

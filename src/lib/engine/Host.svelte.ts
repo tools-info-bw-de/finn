@@ -26,6 +26,8 @@ import { defaultFiles } from './defaultWebsite';
 import { WEB_ROOT } from './http';
 import { SimpleClientService } from './services/SimpleClientService.svelte';
 import { DHCPService } from './services/DHCPService.svelte';
+import { EmailServerService } from './services/EmailServerService.svelte';
+import { EmailClientService } from './services/EmailClientService.svelte';
 import { nodeSpawn } from '$lib/states/nodes.svelte';
 
 // Ist entweder ein Notebook oder ein Rechner - wird nur durch den "type" unterschieden!
@@ -53,6 +55,8 @@ export class Host implements NetworkNode {
 	public webServer: WebServerService;
 	public webBrowser: WebBrowserService;
 	public dhcp: DHCPService;
+	public emailServer: EmailServerService;
+	public emailClient: EmailClientService;
 	// Startet leer; die Standard-Website wird erst mit dem Webserver angelegt
 	public fileSystem = new FileSystem();
 
@@ -104,6 +108,8 @@ export class Host implements NetworkNode {
 		);
 		this.webBrowser = new WebBrowserService(this.tcp, this.dns);
 		this.dhcp = new DHCPService(this.udp, this.config, () => this.name, this.arpService);
+		this.emailServer = new EmailServerService(this.tcp, this.dns);
+		this.emailClient = new EmailClientService(this.tcp, this.dns, () => this.name);
 
 		this.dataLinkLayer.upperLayer = this.networkLayer;
 		this.networkLayer.lowerLayer = this.dataLinkLayer;
@@ -154,6 +160,10 @@ export class Host implements NetworkNode {
 			};
 		} else if (type === 'editor') {
 			return { type, content: { path: null, draft: null } };
+		} else if (type === 'email-server') {
+			return { type, content: this.emailServer };
+		} else if (type === 'email-client') {
+			return { type, content: this.emailClient };
 		}
 		return { type, content: null };
 	}
@@ -190,6 +200,8 @@ export class Host implements NetworkNode {
 			this.fileSystem.removeTree(WEB_ROOT);
 		}
 		if (this.currentApp === 'web-browser') this.webBrowser.reset();
+		if (this.currentApp === 'email-server') this.emailServer.shutdown();
+		if (this.currentApp === 'email-client') this.emailClient.reset();
 		this.apps = this.apps.filter((app) => app.type !== this.currentApp);
 		this.currentApp = '';
 	}
@@ -221,6 +233,8 @@ export class Host implements NetworkNode {
 		this.echoServer.dispose();
 		this.webServer.dispose();
 		this.webBrowser.dispose();
+		this.emailServer.dispose();
+		this.emailClient.dispose();
 		for (const app of this.apps) {
 			if (app.type === 'simple-client' && app.content) app.content.dispose();
 		}

@@ -23,6 +23,8 @@ Die Seite verwendet Bilder von Flaticon.com:
 - Stop-Cable: <a href="https://www.flaticon.com/free-icons/stop-sign" title="stop sign icons">Stop sign icons created by Bartama Graphic - Flaticon</a>
 - Webserver: <a href="https://www.flaticon.com/free-icons/ui" title="ui icons">Ui icons created by iconmas - Flaticon</a>
 - Editor: <a href="https://www.flaticon.com/free-icons/notepad" title="notepad icons">Notepad icons created by Magnific - Flaticon</a>
+- Email-Server: <a href="https://www.flaticon.com/free-icons/server" title="server icons">Server icons created by Arkinasi - Flaticon</a>
+- Email-Client: <a href="https://www.flaticon.com/free-icons/send-mail" title="send mail icons">Send mail icons created by gungyoga04 - Flaticon</a>
 
 ## Developing
 

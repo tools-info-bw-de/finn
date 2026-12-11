@@ -1,5 +1,5 @@
 import type { NetworkConfig } from '../NetworkConfig.svelte';
-import type { ARecord, NSRecord, DNSState, UDPDatagram, DNSRecord } from '../types';
+import type { ARecord, MXRecord, NSRecord, DNSState, UDPDatagram, DNSRecord } from '../types';
 import { UDPService, type UDPPortBinding, type UDPPortHandler } from './UDPService';
 import { SvelteMap } from 'svelte/reactivity';
 import { isValidIPv4 } from '../helpers';
@@ -62,13 +62,18 @@ function decodeMessage(payload: Uint8Array): DNSMessage | undefined {
 		if (
 			typeof message.id !== 'string' ||
 			typeof message.name !== 'string' ||
-			(message.recordType !== 'A' && message.recordType !== 'NS')
+			(message.recordType !== 'A' && message.recordType !== 'NS' && message.recordType !== 'MX')
 		) {
 			return;
 		}
 
-		if (message.kind === 'query' && message.recordType === 'A') {
-			return { kind: 'query', id: message.id, name: normalizeName(message.name), recordType: 'A' };
+		if (message.kind === 'query' && (message.recordType === 'A' || message.recordType === 'MX')) {
+			return {
+				kind: 'query',
+				id: message.id,
+				name: normalizeName(message.name),
+				recordType: message.recordType
+			};
 		}
 
 		if (message.kind === 'response') {
@@ -81,6 +86,7 @@ function decodeMessage(payload: Uint8Array): DNSMessage | undefined {
 				address: str(message.address),
 				nsDomain: str(message.nsDomain),
 				glueIp: str(message.glueIp),
+				mxDomain: str(message.mxDomain),
 				error: str(message.error)
 			};
 		}
@@ -139,9 +145,42 @@ export class DNSService implements UDPPortHandler {
 		});
 	}
 
-	private queryServer(name: string, serverIp: string, parentId?: string): Promise<DNSResponse> {
+	/**
+	 * Sucht den Mailserver (MX) einer Domain. Liefert dessen Namen und – falls der DNS-Server einen
+	 * passenden A-Eintrag kennt – gleich dessen IP-Adresse mit.
+	 */
+	public resolveMX(domain: string): Promise<{ mxDomain: string; address?: string }> {
+		const name = normalizeName(domain);
+		if (!name) return Promise.reject(new Error('Domainname darf nicht leer sein.'));
+
+		const dnsIp = this.config.dns;
+		if (!isValidIPv4(dnsIp)) {
+			return Promise.reject(new Error('Kein gültiger DNS-Server konfiguriert.'));
+		}
+
+		return this.resolveIteratively(name, dnsIp, undefined, 'MX').then((response) => {
+			if (response.recordType === 'MX' && response.mxDomain) {
+				return {
+					mxDomain: response.mxDomain,
+					address: response.address && isValidIPv4(response.address) ? response.address : undefined
+				};
+			}
+			const message =
+				response.recordType === 'NS' && response.nsDomain
+					? 'Domain nicht gefunden'
+					: (response.error ?? 'Ungültige DNS-Antwort.');
+			throw new Error(message);
+		});
+	}
+
+	private queryServer(
+		name: string,
+		serverIp: string,
+		parentId?: string,
+		recordType: 'A' | 'MX' = 'A'
+	): Promise<DNSResponse> {
 		const id = crypto.randomUUID();
-		const query: DNSQuery = { id, kind: 'query', recordType: 'A', name };
+		const query: DNSQuery = { id, kind: 'query', recordType, name };
 
 		return new Promise((resolve, reject) => {
 			let portBinding: UDPPortBinding;
@@ -210,11 +249,12 @@ export class DNSService implements UDPPortHandler {
 	private async resolveIteratively(
 		name: string,
 		startIp: string,
-		parentId?: string
+		parentId?: string,
+		recordType: 'A' | 'MX' = 'A'
 	): Promise<DNSResponse> {
 		let serverIp = startIp;
 		for (let hop = 0; hop < MAX_RECURSION_HOPS; hop++) {
-			const response = await this.queryServer(name, serverIp, parentId);
+			const response = await this.queryServer(name, serverIp, parentId, recordType);
 			if (response.recordType === 'NS' && response.glueIp && isValidIPv4(response.glueIp)) {
 				serverIp = response.glueIp;
 				continue;
@@ -224,7 +264,7 @@ export class DNSService implements UDPPortHandler {
 		return {
 			id: '',
 			kind: 'response',
-			recordType: 'A',
+			recordType,
 			name,
 			error: 'Maximale Rekursionstiefe überschritten.'
 		};
@@ -284,7 +324,7 @@ export class DNSService implements UDPPortHandler {
 		let record: DNSRecord | undefined;
 		let nsDomain: string | undefined;
 		record = state.records.find(
-			(candidate): candidate is ARecord =>
+			(candidate): candidate is ARecord | MXRecord =>
 				candidate.type === query.recordType && normalizeName(candidate.domain) === query.name
 		);
 		// Kein Ergebnis? Dann nach nem passenden NS-Record suchen
@@ -316,6 +356,25 @@ export class DNSService implements UDPPortHandler {
 					};
 		}
 
+		// MX-Eintrag gefunden: Mailserver nennen und – wenn bekannt – dessen IP gleich mitliefern
+		else if (record && record.type === 'MX' && query.recordType === 'MX') {
+			const mxDomain = record.mxDomain;
+			const mxAddress = state.records.find(
+				(candidate): candidate is ARecord =>
+					candidate.type === 'A' &&
+					normalizeName(candidate.domain) === normalizeName(mxDomain) &&
+					isValidIPv4(candidate.ip)
+			);
+			response = {
+				kind: 'response',
+				id: query.id,
+				name: query.name,
+				recordType: 'MX',
+				mxDomain,
+				address: mxAddress?.ip
+			};
+		}
+
 		// Wenn NS Record gefunden wurde, dann prüfen, ob rekursiv aufgelöst werden soll.
 		// Wenn ja, dann die rekursive Auflösung starten. Wenn nein, dann eine NXDOMAIN-Antwort zurücksenden.
 		else if (record && record.type === 'NS') {
@@ -334,13 +393,18 @@ export class DNSService implements UDPPortHandler {
 					nsDomain: nsDomain
 				};
 			} else if (state.recursiveResolution) {
-				this.resolveIteratively(query.name, record.ip, request.header.timeoutUuid ?? query.id)
+				this.resolveIteratively(
+					query.name,
+					record.ip,
+					request.header.timeoutUuid ?? query.id,
+					query.recordType === 'MX' ? 'MX' : 'A'
+				)
 					.then((result) => ({ ...result, id: query.id, name: query.name }))
 					.catch((error: unknown): DNSResponse => ({
 						kind: 'response',
 						id: query.id,
 						name: query.name,
-						recordType: 'A',
+						recordType: query.recordType,
 						error:
 							error instanceof Error && !(error instanceof DNSLookupError)
 								? error.message
@@ -366,7 +430,7 @@ export class DNSService implements UDPPortHandler {
 				kind: 'response',
 				id: query.id,
 				name: query.name,
-				recordType: 'A',
+				recordType: query.recordType,
 				error: 'NXDOMAIN (Domain nicht gefunden oder Eintrag fehlerhaft)'
 			};
 		}

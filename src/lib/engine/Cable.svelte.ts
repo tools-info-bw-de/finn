@@ -97,7 +97,8 @@ export class Cable {
 			if (ippacket.header.protocol === 'UDP') {
 				return getColorForProtocol((ippacket.payload as UDPDatagram).header.protocol);
 			} else {
-				if ((ippacket.payload as TCPSegment).header.protocol === 'HTTP') {
+				// Segmente mit Anwendungsdaten (HTTP, SMTP, IMAP) sind als solche gekennzeichnet
+				if ((ippacket.payload as TCPSegment).header.protocol) {
 					return getColorForProtocol('Anwendung');
 				}
 				return getColorForProtocol('TCP');

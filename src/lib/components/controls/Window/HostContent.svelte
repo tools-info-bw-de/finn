@@ -9,6 +9,8 @@
 	import browser from '$lib/assets/browser.png';
 	import webserverImg from '$lib/assets/webserver.png';
 	import editor from '$lib/assets/editor.png';
+	import emailServerImg from '$lib/assets/email-server.png';
+	import emailClientImg from '$lib/assets/email-client.png';
 	import { fly, scale } from 'svelte/transition';
 	import type { AppType } from '$lib/engine/types';
 	import HostAppDock from './Host/HostAppDock.svelte';
@@ -17,6 +19,8 @@
 	import WebServer from './Host/WebServer.svelte';
 	import WebBrowser from './Host/WebBrowser.svelte';
 	import Editor from './Host/Editor.svelte';
+	import EmailServer from './Host/EmailServer.svelte';
+	import EmailClient from './Host/EmailClient.svelte';
 
 	let { host }: { host: Host } = $props();
 
@@ -106,6 +110,12 @@
 				{:else if host.currentApp === 'editor'}
 					{@render appTitle('Editor', editor)}
 					<Editor {host} />
+				{:else if host.currentApp === 'email-server'}
+					{@render appTitle('E-Mail-Server', emailServerImg)}
+					<EmailServer {host} />
+				{:else if host.currentApp === 'email-client'}
+					{@render appTitle('E-Mail', emailClientImg)}
+					<EmailClient {host} />
 				{/if}
 			</div>
 		{/key}
@@ -258,6 +268,48 @@
 									>
 										<img src={editor} alt="Editor" />
 										Editor</a
+									>
+								</li>
+							</ul>
+						{/if}
+					</li>
+					<li class="dropend">
+						<a
+							class="dropdown-item dropdown-toggle"
+							data-bs-auto-close="outside"
+							href="#"
+							onclick={() => {
+								if (subMenuOpen === 3) {
+									subMenuOpen = 0;
+								} else {
+									subMenuOpen = 3;
+								}
+							}}>E-Mail</a
+						>
+						{#if subMenuOpen === 3}
+							<ul class="subMenu dropdown-menu show" transition:fly={{ x: -10, duration: 150 }}>
+								<li>
+									<a
+										class="dropdown-item"
+										href="#"
+										onclick={() => {
+											openApp('email-server');
+										}}
+									>
+										<img src={emailServerImg} alt="E-Mail-Server" />
+										E-Mail-Server</a
+									>
+								</li>
+								<li>
+									<a
+										class="dropdown-item"
+										href="#"
+										onclick={() => {
+											openApp('email-client');
+										}}
+									>
+										<img src={emailClientImg} alt="E-Mail-Client" />
+										E-Mail-Client</a
 									>
 								</li>
 							</ul>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { observeSize } from '../ownerWindow';
 	import { onMount } from 'svelte';
 	import { Terminal } from '@xterm/xterm';
 	import { FitAddon } from '@xterm/addon-fit';
@@ -250,11 +251,11 @@
 			}
 		});
 
-		const resizeObserver = new ResizeObserver(() => fitAddon.fit());
-		resizeObserver.observe(containerEl);
+		// ResizeObserver des Fensters, in dem das Terminal liegt (auch bei herausgelösten Fenstern)
+		const stopObserving = observeSize(containerEl, () => fitAddon.fit());
 
 		return () => {
-			resizeObserver.disconnect();
+			stopObserving();
 			save(); // vor abort(), damit running erhalten bleibt
 			activeController?.abort();
 			disposed = true;

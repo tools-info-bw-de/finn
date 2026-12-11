@@ -119,6 +119,7 @@ export interface WindowData {
 	height: number;
 	zIndex: number;
 	open: boolean;
+	poppedOut?: boolean; // in eigenem Browserfenster (dann nicht auf der Seite angezeigt)
 }
 
 export interface TerminalState {

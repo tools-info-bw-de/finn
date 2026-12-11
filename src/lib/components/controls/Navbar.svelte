@@ -17,6 +17,7 @@
 	} from '$lib/engine/saveLoadState.svelte';
 	import { newCable } from '$lib/states/cables.svelte';
 	import { checkNetForLoops } from '$lib/engine/helpers';
+	import { closeAllPopouts } from './Window/popout';
 	import { Modal } from 'bootstrap';
 
 	$effect(() => {
@@ -117,6 +118,7 @@
 	/** Zurück in den Editor: Simulation komplett anhalten und Netz in den Ausgangszustand bringen. */
 	function clickEdit() {
 		if (settings.mode !== 'play') return;
+		closeAllPopouts(); // herausgelöste Fenster gehören zur laufenden Simulation
 		stopSimulation(); // setzt settings.mode = 'edit'
 	}
 

@@ -71,7 +71,8 @@
 	function handleKeyDown(event: KeyboardEvent) {
 		if (event.key === 'Enter') {
 			event.preventDefault();
-			if (event.currentTarget instanceof HTMLElement) event.currentTarget.blur();
+			// kein instanceof: in herausgelösten Fenstern gehört das Element zu einem anderen window
+			(event.currentTarget as HTMLElement | null)?.blur();
 		}
 	}
 </script>

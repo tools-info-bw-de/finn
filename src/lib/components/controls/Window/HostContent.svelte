@@ -14,6 +14,7 @@
 	import { fly, scale } from 'svelte/transition';
 	import type { AppType } from '$lib/engine/types';
 	import HostAppDock from './Host/HostAppDock.svelte';
+	import { onOwnerWindow } from './ownerWindow';
 	import DNS from './Host/DNS.svelte';
 	import EchoServer from './Host/EchoServer.svelte';
 	import WebServer from './Host/WebServer.svelte';
@@ -79,9 +80,10 @@
 	</div>
 {/snippet}
 
-<svelte:window onclick={windowClick} />
-
-<div class="d-flex flex-column h-100 window-background">
+<div
+	class="d-flex flex-column h-100 window-background"
+	{@attach onOwnerWindow('click', windowClick)}
+>
 	<div class="windowArea">
 		{#key host.currentApp}
 			<div

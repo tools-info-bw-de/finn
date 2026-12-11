@@ -1,15 +1,9 @@
 <script lang="ts">
-	import { nodes } from '$lib/states/nodes.svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { scale } from 'svelte/transition';
-	import { SwitchWifi } from '$lib/engine/SwitchWifi.svelte';
-	import SwitchSAT from '$lib/components/controls/Window/SwitchSAT.svelte';
-	import Sniffer from './Window/Sniffer.svelte';
-	import { Router } from '$lib/engine/Router.svelte';
-	import HostContent from './Window/HostContent.svelte';
-	import { Host } from '$lib/engine/Host.svelte';
 	import type { SnifferView } from '$lib/engine/types';
-	import trashImg from '$lib/assets/trash.svg';
+	import WindowTitle from './Window/WindowTitle.svelte';
+	import WindowContent from './Window/WindowContent.svelte';
 
 	let {
 		nodeUuid,
@@ -22,7 +16,8 @@
 		height = $bindable(220),
 		zIndex = 100,
 		onClose,
-		onFocus
+		onFocus,
+		onPopOut
 	}: {
 		nodeUuid: string;
 		isSniffer: boolean;
@@ -35,23 +30,8 @@
 		zIndex: number;
 		onClose: () => void;
 		onFocus: () => void;
+		onPopOut: () => void;
 	} = $props();
-
-	let type = $derived(nodes.find((n) => n.uuid === nodeUuid)?.type);
-	let host = $derived.by(() => {
-		return nodes.find((n) => n.uuid === nodeUuid) as Host;
-	});
-
-	let title = $derived.by(() => {
-		let node = nodes.find((n) => n.uuid === nodeUuid);
-		if (!node) return 'Unknown Node';
-		if (type === 'notebook' || type === 'desktop') {
-			return `${node.name} (${(node as Host).config.ipAddress})`;
-		} else if (type === 'switch') {
-			return `${node.name} (Switch SAT Tabelle)`;
-		}
-		return node.name;
-	});
 
 	let windowEl = $state<HTMLDivElement | null>(null);
 	let headerEl = $state<HTMLDivElement | null>(null);
@@ -168,21 +148,6 @@
 			}
 		}
 	}
-
-	function emptyCaptureBuffer() {
-		let node = nodes.find((n) => n.uuid === sniffedNode);
-		if (node?.type === 'desktop' || node?.type === 'notebook') {
-			const host = node as Host;
-			host.dataLinkLayer.clearCaptureBuffer();
-		} else if (node?.type === 'router') {
-			const router = node as Router;
-			router.interfaces.forEach((iface) => {
-				if (iface.dataLinkLayer.uuid === nodeUuid) {
-					iface.dataLinkLayer.clearCaptureBuffer();
-				}
-			});
-		}
-	}
 </script>
 
 <!-- Fenster Element -->
@@ -202,71 +167,46 @@
 		onpointermove={handleHeaderPointerMove}
 		onpointerup={handleHeaderPointerUp}
 	>
-		<span class="title">
-			{#if isSniffer}
-				{@const sniffedNodeData = nodes.find((n) => n.uuid === sniffedNode)}
-				{@const sniffedNodeType = sniffedNodeData?.type}
-				{@const ip =
-					sniffedNodeType === 'router'
-						? (sniffedNodeData as Router)?.interfaces.find((i) => i.dataLinkLayer.uuid === nodeUuid)
-								?.config.ipAddress
-						: (sniffedNodeData as Host)?.config.ipAddress}
-				Datenaustausch: {sniffedNodeData?.name} ({ip})
-
-				<div class="btn-group ms-3 snifferViewBtnGroup" role="group">
-					<button
-						type="button"
-						class="btn {snifferView === 'sequence' ? 'btn-primary' : 'btn-outline-primary'}"
-						onclick={() => (snifferView = 'sequence')}
-					>
-						<svg width="20" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"
-							><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path
-								d="M566.6 214.6L470.6 310.6C458.1 323.1 437.8 323.1 425.3 310.6C412.8 298.1 412.8 277.8 425.3 265.3L466.7 224L96 224C78.3 224 64 209.7 64 192C64 174.3 78.3 160 96 160L466.7 160L425.3 118.6C412.8 106.1 412.8 85.8 425.3 73.3C437.8 60.8 458.1 60.8 470.6 73.3L566.6 169.3C579.1 181.8 579.1 202.1 566.6 214.6zM169.3 566.6L73.3 470.6C60.8 458.1 60.8 437.8 73.3 425.3L169.3 329.3C181.8 316.8 202.1 316.8 214.6 329.3C227.1 341.8 227.1 362.1 214.6 374.6L173.3 416L544 416C561.7 416 576 430.3 576 448C576 465.7 561.7 480 544 480L173.3 480L214.7 521.4C227.2 533.9 227.2 554.2 214.7 566.7C202.2 579.2 181.9 579.2 169.4 566.7z"
-							/></svg
-						>
-					</button>
-					<button
-						type="button"
-						class="btn {snifferView === 'table' ? 'btn-primary' : 'btn-outline-primary'}"
-						onclick={() => (snifferView = 'table')}
-					>
-						<svg width="20" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"
-							><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path
-								d="M96 160C96 124.7 124.7 96 160 96L480 96C515.3 96 544 124.7 544 160L544 480C544 515.3 515.3 544 480 544L160 544C124.7 544 96 515.3 96 480L96 160zM160 160L160 224L224 224L224 160L160 160zM480 160L288 160L288 224L480 224L480 160zM160 288L160 352L224 352L224 288L160 288zM480 288L288 288L288 352L480 352L480 288zM160 416L160 480L224 480L224 416L160 416zM480 416L288 416L288 480L480 480L480 416z"
-							/></svg
-						>
-					</button>
-				</div>
-
-				<button
-					type="button"
-					class="ms-3 deleteBtn btn btn-outline-danger"
-					onclick={emptyCaptureBuffer}
+		<WindowTitle {nodeUuid} {isSniffer} {sniffedNode} bind:snifferView />
+		<div class="header-buttons d-flex flex-row align-items-center gap-1">
+			<button
+				class="popout-btn"
+				title="In eigenem Browserfenster öffnen"
+				aria-label="In eigenem Browserfenster öffnen"
+				onclick={(e) => {
+					e.stopPropagation();
+					onPopOut();
+				}}
+			>
+				<svg
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
 				>
-					<img src={trashImg} alt="Löschen" width="20" height="20" />
-				</button>
-			{:else}
-				{title}
-			{/if}
-		</span>
-		<button
-			class="close-btn"
-			onclick={(e) => {
-				e.stopPropagation();
-				onClose();
-			}}>✕</button
-		>
+					<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+					<polyline points="15 3 21 3 21 9" />
+					<line x1="10" y1="14" x2="21" y2="3" />
+				</svg>
+			</button>
+			<button
+				class="close-btn"
+				title="Schließen"
+				aria-label="Schließen"
+				onclick={(e) => {
+					e.stopPropagation();
+					onClose();
+				}}>✕</button
+			>
+		</div>
 	</div>
 
 	<!-- Inhalt -->
 	<div class="window-content">
-		{#if isSniffer}
-			<Sniffer {snifferView} nodeUuid={sniffedNode!} linkLayerUuid={nodeUuid} />
-		{:else if type === 'notebook' || type === 'desktop'}
-			<HostContent {host} />
-		{:else if type === 'switch'}
-			<SwitchSAT switch_wifi={nodes.find((n) => n.uuid === nodeUuid) as SwitchWifi} />
-		{/if}
+		<WindowContent {nodeUuid} {isSniffer} {sniffedNode} {snifferView} />
 	</div>
 
 	<!-- Resize-Griffe an allen Kanten; der bisherige Eckgriff bleibt unten rechts. -->
@@ -308,18 +248,6 @@
 </div>
 
 <style>
-	.snifferViewBtnGroup > button {
-		padding: 0 0.2rem;
-		display: flex;
-		align-items: center;
-	}
-
-	.deleteBtn {
-		padding: 0 0.2rem;
-		display: inline-flex;
-		align-items: center;
-	}
-
 	.window {
 		position: absolute;
 		border: 1px solid #45475a;
@@ -358,11 +286,6 @@
 		border-bottom: 1px solid #45475a;
 	}
 
-	.title {
-		font-weight: bold;
-		font-size: 13px;
-	}
-
 	.close-btn {
 		background: transparent;
 		border: none;
@@ -381,6 +304,33 @@
 
 	:global([data-bs-theme='light']) .close-btn {
 		color: #45475a;
+	}
+
+	.popout-btn {
+		background: transparent;
+		border: none;
+		color: #a6adc8;
+		cursor: pointer;
+		padding: 0;
+		border-radius: 4px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 24px;
+		height: 24px;
+	}
+
+	.popout-btn svg {
+		width: 15px;
+		height: 15px;
+	}
+
+	:global([data-bs-theme='light']) .popout-btn {
+		color: #45475a;
+	}
+
+	.popout-btn:hover {
+		background: #89b4fa55;
 	}
 
 	.close-btn:hover {

@@ -19,11 +19,13 @@
 	import Window from '$lib/components/controls/Window.svelte';
 	import ContextMenuEdit from './ContextMenuEdit.svelte';
 	import type { Router } from '$lib/engine/Router.svelte';
+	import type { WindowData } from '$lib/engine/types';
 	import ContextMenuPlay from './ContextMenuPlay.svelte';
 	import { onMount, tick } from 'svelte';
 	import { fade, scale } from 'svelte/transition';
 	import { pan, zoom } from '$lib/states/canvas.svelte';
 	import ServersOnHost from './ServersOnHost.svelte';
+	import { closeAllPopouts, focusPopout, popOut } from './Window/popout';
 	import PacketNotices from './PacketNotices.svelte';
 	import NodeSettings from './NodeSettings.svelte';
 	import { CanvasTouch } from './canvasTouch';
@@ -33,20 +35,20 @@
 		if (settings.mode === 'edit') {
 			return [];
 		} else {
-			return windows.filter((w) => {
-				return w.open;
-			});
+			// Herausgelöste Fenster laufen in einem eigenen Browserfenster
+			return windows.filter((w) => w.open && !w.poppedOut);
 		}
 	});
 
 	$effect(() => {
 		if (settings.mode === 'edit') {
 			focusedWindowUuid = null;
+			closeAllPopouts();
 		}
 	});
 
 	let windowsMaxZIndex = $state(100);
-	// nodeUuid des fokussierten Fensters (bei Sniffern die UUID des DataLinkLayers), null = keins
+	// Knoten des fokussierten Fensters (bei Sniffern der gesniffte Knoten), null = keins
 	let focusedWindowUuid = $state<string | null>(null);
 	let viewportEl: HTMLDivElement;
 
@@ -574,16 +576,17 @@
 		}
 	}
 
+	// Knoten, der zu einem Fenster gehört (beim Sniffer der gesniffte Knoten), wird markiert
+	function markWindowNode(win: WindowData) {
+		focusedWindowUuid = win.sniffedNode ?? win.nodeUuid;
+	}
+
 	function focusWindow(nodeUuid: string) {
 		const win = windows.find((w) => w.nodeUuid === nodeUuid);
+		if (win?.poppedOut && focusPopout(nodeUuid)) return;
 		if (win) {
 			win.open = true;
-			if (win.sniffedNode) {
-				// Sniffer-Fenster: Fokus auf das Sniffer-Fenster, nicht auf den gesniffeten Node
-				focusedWindowUuid = win.sniffedNode;
-			} else {
-				focusedWindowUuid = nodeUuid;
-			}
+			markWindowNode(win);
 
 			if (win.zIndex !== windowsMaxZIndex) {
 				windowsMaxZIndex++;
@@ -596,7 +599,7 @@
 		const win = windows.find((w) => w.nodeUuid === nodeUuid);
 		if (win) {
 			win.open = false;
-			if (focusedWindowUuid === nodeUuid) focusedWindowUuid = null;
+			if (focusedWindowUuid === (win.sniffedNode ?? win.nodeUuid)) focusedWindowUuid = null;
 		}
 	}
 
@@ -759,7 +762,7 @@
 				open: true,
 				zIndex: ++windowsMaxZIndex
 			});
-			focusedWindowUuid = nodeToSniff.dataLinkLayerUuid;
+			focusedWindowUuid = n.uuid;
 		}
 	}
 
@@ -980,6 +983,7 @@
 			zIndex={win.zIndex}
 			onFocus={() => focusWindow(win.nodeUuid)}
 			onClose={() => closeWindow(win.nodeUuid)}
+			onPopOut={() => popOut(win, () => markWindowNode(win))}
 		/>
 	{/each}
 	<PacketNotices />

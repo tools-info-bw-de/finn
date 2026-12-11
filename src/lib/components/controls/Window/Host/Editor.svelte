@@ -5,6 +5,7 @@
 	import { settings } from '$lib/states/settings.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import CodeEditor from './CodeEditor.svelte';
+	import { onOwnerWindow } from '../ownerWindow';
 
 	let { host }: { host: Host } = $props();
 
@@ -281,14 +282,14 @@
 	{/each}
 {/snippet}
 
-<svelte:window
-	onpointerdown={closeMenu}
-	onkeydown={(event) => {
+<div
+	class="background flex-fill d-flex flex-row editor-app"
+	bind:this={appEl}
+	{@attach onOwnerWindow('pointerdown', closeMenu)}
+	{@attach onOwnerWindow('keydown', (event) => {
 		if (event.key === 'Escape') menu = null;
-	}}
-/>
-
-<div class="background flex-fill d-flex flex-row editor-app" bind:this={appEl}>
+	})}
+>
 	<aside class="sidebar d-flex flex-column" style:width="{editor.sidebarWidth ?? 200}px">
 		<div class="tree-root d-flex flex-row align-items-center gap-1">
 			<button

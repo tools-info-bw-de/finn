@@ -44,9 +44,19 @@ export type BrowserPageError = { type: BrowserErrorType; title: string; detail: 
 
 // Wird in jede Seite eingefügt: setzt nachgeladene Dateien ein und leitet Link-Klicks an den Browser weiter
 const PAGE_RUNTIME = `(function () {
+	// Absender ist die finn-Seite: das Elternfenster oder – wenn der Browser in einem herausgelösten
+	// Fenster läuft – dessen Opener (dort läuft der Code, der die Nachricht verschickt)
+	function fromFinn(source) {
+		if (source === window.parent) return true;
+		try {
+			return !!window.parent.opener && source === window.parent.opener;
+		} catch (e) {
+			return false;
+		}
+	}
 	window.addEventListener('message', function (event) {
 		var data = event.data;
-		if (event.source !== window.parent || !data || data.type !== 'finn-resource') return;
+		if (!fromFinn(event.source) || !data || data.type !== 'finn-resource') return;
 		var el = document.querySelector('[data-finn-res="' + data.id + '"]');
 		if (!el) return;
 		if (data.kind === 'image') {

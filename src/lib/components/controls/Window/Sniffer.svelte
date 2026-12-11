@@ -14,6 +14,7 @@
 	import { getColorForProtocol, isValidIPv4 } from '$lib/engine/helpers';
 	import { decodeDHCPMessage, type DHCPMessage } from '$lib/engine/services/DHCPService.svelte';
 	import { mailShortText } from '$lib/engine/mail';
+	import { observeSize } from './ownerWindow';
 	import { tick } from 'svelte';
 
 	let {
@@ -926,7 +927,7 @@
 		<div
 			class="sequence-scroll"
 			bind:this={tableScroll}
-			bind:clientWidth={sequenceViewportWidth}
+			{@attach (node) => observeSize(node, () => (sequenceViewportWidth = node.clientWidth))}
 			onscroll={onTableScroll}
 		>
 			<div class="sequence-content">

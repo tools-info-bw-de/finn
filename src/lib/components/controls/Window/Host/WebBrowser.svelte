@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Host } from '$lib/engine/Host.svelte';
 	import browserImg from '$lib/assets/browser.png';
+	import { onOwnerWindow } from '../ownerWindow';
 	import browser_error_dns from '$lib/assets/browser_error_dns.jpg';
 	import browser_error_connection from '$lib/assets/browser_error_connection.jpg';
 	import browser_error_400 from '$lib/assets/browser_error_400.jpg';
@@ -61,7 +62,7 @@
 	// click schließt z. B. das geöffnete Startmenü.
 	function handleWindowBlur() {
 		setTimeout(() => {
-			if (frame && document.activeElement === frame) {
+			if (frame && frame.ownerDocument.activeElement === frame) {
 				frame.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 				frame.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 			}
@@ -69,9 +70,12 @@
 	}
 </script>
 
-<svelte:window onmessage={handleMessage} onblur={handleWindowBlur} />
-
-<div class="background flex-fill d-flex flex-column">
+<!-- Listener am Fenster, in dem der Browser liegt (auch bei herausgelösten Fenstern) -->
+<div
+	class="background flex-fill d-flex flex-column"
+	{@attach onOwnerWindow('message', handleMessage)}
+	{@attach onOwnerWindow('blur', handleWindowBlur)}
+>
 	<form class="d-flex flex-row gap-2 p-2" onsubmit={submit}>
 		<input
 			type="text"

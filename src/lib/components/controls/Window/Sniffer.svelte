@@ -1204,6 +1204,7 @@
 		min-height: 0;
 		overflow: auto;
 		padding: 0.25rem 0.5rem;
+		user-select: text;
 	}
 
 	.details-grid {
@@ -1285,6 +1286,7 @@
 		/* Werte werden auch für die Ausrichtung der Endpunkte verwendet */
 		--p-border: 3px;
 		--p-body-pad: 0.2rem;
+		user-select: text;
 	}
 
 	.preview-handle {
@@ -1343,7 +1345,7 @@
 
 	.p-payload {
 		margin: 0;
-		max-height: 3rem;
+		max-height: 4rem;
 		max-width: 15rem;
 		overflow: auto;
 		white-space: pre-wrap;
@@ -1351,5 +1353,15 @@
 		word-wrap: anywhere;
 		font-size: 0.8rem;
 		align-self: center;
+	}
+
+	.details .p-payload {
+		padding: 0.25rem;
+		border-radius: 4px;
+		background-color: #353535;
+	}
+
+	:global([data-bs-theme='light']) .details .p-payload {
+		background-color: #dddddd;
 	}
 </style>

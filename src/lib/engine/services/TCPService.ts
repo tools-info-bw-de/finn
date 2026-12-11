@@ -1,6 +1,7 @@
 import type { NetworkLayer } from '../NetworkLayer';
 import type { ICMPPacket, IPPacket, ProtocolHandler, TCPSegment } from '../types';
 import { SimulationEventBus } from '../SimulationEventBus';
+import { clearSimTimeout, simTimeout } from '../simulationTimers';
 
 const FIRST_EPHEMERAL_PORT = 49152;
 const LAST_PORT = 65535;
@@ -427,7 +428,7 @@ export class TCPService implements ProtocolHandler {
 				this.failConnection(state, new Error(message));
 				return;
 			}
-			pending.timer = setTimeout(() => {
+			pending.timer = simTimeout(() => {
 				bus.forgetOrigin(trackingId);
 				this.transientSegments.delete(trackingId);
 				bus.offDelivered(trackingId);
@@ -443,7 +444,7 @@ export class TCPService implements ProtocolHandler {
 		bus.onExtinct(trackingId, retry);
 		bus.onDelivered(trackingId, () => {
 			bus.forgetOrigin(trackingId);
-			if (pending.timer) clearTimeout(pending.timer);
+			if (pending.timer) clearSimTimeout(pending.timer);
 			this.transientSegments.delete(trackingId);
 			bus.offExtinct(trackingId);
 		});
@@ -504,8 +505,8 @@ export class TCPService implements ProtocolHandler {
 			this.sendAttempt(state, pending);
 		};
 		const scheduleRetry = (delay = RETRY_DELAY_MS) => {
-			if (pending.timer) clearTimeout(pending.timer);
-			pending.timer = setTimeout(retry, delay);
+			if (pending.timer) clearSimTimeout(pending.timer);
+			pending.timer = simTimeout(retry, delay);
 		};
 
 		let extinct = false;
@@ -534,7 +535,7 @@ export class TCPService implements ProtocolHandler {
 	private resendPending(state: ConnectionState): void {
 		const pending = state.outstanding;
 		if (!pending) return;
-		if (pending.timer) clearTimeout(pending.timer);
+		if (pending.timer) clearSimTimeout(pending.timer);
 		if (pending.trackingId) {
 			SimulationEventBus.getInstance().offExtinct(pending.trackingId);
 			SimulationEventBus.getInstance().offDelivered(pending.trackingId);
@@ -556,7 +557,7 @@ export class TCPService implements ProtocolHandler {
 		const pending = state.outstanding;
 		if (!pending || ackNum !== pending.expectedAck) return false;
 
-		if (pending.timer) clearTimeout(pending.timer);
+		if (pending.timer) clearSimTimeout(pending.timer);
 		if (pending.trackingId) {
 			SimulationEventBus.getInstance().offExtinct(pending.trackingId);
 			SimulationEventBus.getInstance().offDelivered(pending.trackingId);
@@ -608,7 +609,7 @@ export class TCPService implements ProtocolHandler {
 		if (state.phase === 'closed') return;
 		state.phase = 'closed';
 		const pending = state.outstanding;
-		if (pending?.timer) clearTimeout(pending.timer);
+		if (pending?.timer) clearSimTimeout(pending.timer);
 		if (pending?.trackingId) {
 			SimulationEventBus.getInstance().offExtinct(pending.trackingId);
 			SimulationEventBus.getInstance().offDelivered(pending.trackingId);
@@ -632,7 +633,7 @@ export class TCPService implements ProtocolHandler {
 		const bus = SimulationEventBus.getInstance();
 		for (const [trackingId, pending] of this.transientSegments) {
 			if (pending.state !== state) continue;
-			if (pending.timer) clearTimeout(pending.timer);
+			if (pending.timer) clearSimTimeout(pending.timer);
 			bus.offExtinct(trackingId);
 			bus.offDelivered(trackingId);
 			bus.forgetOrigin(trackingId);

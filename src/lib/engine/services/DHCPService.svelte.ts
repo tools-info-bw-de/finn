@@ -13,6 +13,7 @@ import {
 } from '../helpers';
 import { settings } from '$lib/states/settings.svelte';
 import { showNotice } from '../SimulationEventBus';
+import { clearSimTimeout, simTimeout } from '../simulationTimers';
 
 export const DHCP_SERVER_PORT = 67;
 export const DHCP_CLIENT_PORT = 68;
@@ -125,7 +126,7 @@ export class DHCPService {
 	}
 
 	public stopClient(): void {
-		clearTimeout(this.timer);
+		clearSimTimeout(this.timer);
 		this.timer = undefined;
 		this.xid = null;
 		this.clientState = 'idle';
@@ -140,8 +141,8 @@ export class DHCPService {
 
 	/** Wartet auf eine Antwort; bleibt sie aus, wird mit Hinweis abgebrochen (kein zweiter Versuch). */
 	private armTimeout(): void {
-		clearTimeout(this.timer);
-		this.timer = setTimeout(() => {
+		clearSimTimeout(this.timer);
+		this.timer = simTimeout(() => {
 			this.xid = null;
 			this.clientState = 'failed';
 			showNotice(`${this.hostName()}: Kein DHCP-Server hat geantwortet.`);
@@ -173,7 +174,7 @@ export class DHCPService {
 			});
 			this.armTimeout();
 		} else if (message.op === 'ACK' && this.clientState === 'requesting' && message.yourIp) {
-			clearTimeout(this.timer);
+			clearSimTimeout(this.timer);
 			this.clientState = 'checking';
 			this.checkAddress(message);
 		} else if (message.op === 'NAK' && this.clientState === 'requesting') {

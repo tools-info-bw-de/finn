@@ -11,6 +11,7 @@ import type { ArpService } from './services/ArpService.svelte';
 import { NetworkConfig } from './NetworkConfig.svelte';
 import { getPacketTrackingId, isValidIPv4, isSameSubnet } from './helpers';
 import { SimulationEventBus } from './SimulationEventBus';
+import { simTimeout } from './simulationTimers';
 
 export class NetworkLayer implements LayerInterface {
 	public config: NetworkConfig;
@@ -61,7 +62,7 @@ export class NetworkLayer implements LayerInterface {
 			ipPacket.header.srcIp = ipPacket.header.dstIp;
 			// Loopback asynchron zustellen (wie über eine Warteschlange im echten Netzwerk-Stack).
 			// Synchron würde z. B. die TCP-Antwort noch innerhalb des eigenen send() verarbeitet.
-			setTimeout(() => this.receive(ipPacket, 'IP'), 0);
+			simTimeout(() => this.receive(ipPacket, 'IP'));
 			return;
 		}
 

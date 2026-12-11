@@ -1,6 +1,7 @@
 import { isSameSubnet, isValidIPv4 } from '$lib/engine/helpers';
 import { DNSLookupError } from '$lib/engine/services/DNSService.svelte';
 import type { CommandHandler } from '../types';
+import { simTimeout } from '$lib/engine/simulationTimers';
 
 export const pingCommand: CommandHandler = async ({ term, args, currentNode, signal }) => {
 	const target = args[0];
@@ -81,7 +82,7 @@ export const pingCommand: CommandHandler = async ({ term, args, currentNode, sig
 
 		// Event-Handler für Timeouts
 		const handleTimeout = (data: { seq: number }) => {
-			setTimeout(() => {
+			simTimeout(() => {
 				term.writeln(`Zeitüberschreitung der Anforderung (seq=${data.seq}).`);
 				cleanup();
 				resolve();

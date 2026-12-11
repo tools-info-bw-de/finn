@@ -9,7 +9,12 @@
 	import { onMount, untrack } from 'svelte';
 	import type { Host } from '$lib/engine/Host.svelte';
 	import type { Router } from '$lib/engine/Router.svelte';
-	import { saveState, loadState, resetProject } from '$lib/engine/saveLoadState.svelte';
+	import {
+		saveState,
+		loadState,
+		resetProject,
+		stopSimulation
+	} from '$lib/engine/saveLoadState.svelte';
 	import { newCable } from '$lib/states/cables.svelte';
 	import { checkNetForLoops } from '$lib/engine/helpers';
 	import { Modal } from 'bootstrap';
@@ -109,6 +114,12 @@
 		settings.mode = 'play';
 	}
 
+	/** Zurück in den Editor: Simulation komplett anhalten und Netz in den Ausgangszustand bringen. */
+	function clickEdit() {
+		if (settings.mode !== 'play') return;
+		stopSimulation(); // setzt settings.mode = 'edit'
+	}
+
 	onMount(() => {
 		const savedLightMode: 'auto' | 'light' | 'dark' = localStorage.getItem('lightMode') as
 			'auto' | 'light' | 'dark';
@@ -167,7 +178,7 @@
 
 		<div class="d-flex flex-row btn-group mx-4">
 			<button
-				onclick={() => (settings.mode = 'edit')}
+				onclick={clickEdit}
 				class="btn editBtn {settings.mode === 'edit' ? 'btn-secondary' : 'btn-outline-secondary'}"
 			>
 				<span class="edit-icon" style:--edit-icon={`url("${hammer}")`}></span>Entwurf

@@ -15,6 +15,7 @@ import { Host } from './Host.svelte';
 import { Router } from './Router.svelte';
 import { SimulationEventBus } from './SimulationEventBus';
 import { SwitchWifi } from './SwitchWifi.svelte';
+import { clearAllSimTimers } from './simulationTimers';
 import type { AppType } from './types';
 
 /*
@@ -162,9 +163,9 @@ export function saveState(): string {
  * Lädt den Zustand des Netzwerks aus einem JSON-String. Vor dem Laden wird der aktuelle Zustand zurückgesetzt.
  * @param stateString Inhalt aus der JSON-Datei
  */
-export function loadState(stateString: string): void {
+export function loadState(stateString: string, keepView = false): void {
 	// Alles erst mal löschen & zurücksetzen, bevor der neue Zustand geladen wird
-	resetProject();
+	resetProject(keepView);
 
 	settings.mode = 'edit';
 
@@ -172,9 +173,11 @@ export function loadState(stateString: string): void {
 		const state = JSON.parse(stateString);
 
 		// Canvas
-		pan.x = state.canvas.pan.x;
-		pan.y = state.canvas.pan.y;
-		zoom.value = state.canvas.zoom;
+		if (!keepView) {
+			pan.x = state.canvas.pan.x;
+			pan.y = state.canvas.pan.y;
+			zoom.value = state.canvas.zoom;
+		}
 
 		// Nodes
 		for (const nodeData of state.nodes) {
@@ -247,7 +250,15 @@ export function loadState(stateString: string): void {
 	}
 }
 
-export function resetProject() {
+/**
+ * Setzt das Projekt zurück.
+ * @param keepView Ansicht behalten (Fenster, Pan/Zoom, Sniffer-Auswahl) – für den Neuaufbau des
+ *   Netzes beim Verlassen des Play-Modus.
+ */
+export function resetProject(keepView = false) {
+	// Zuerst alle noch laufenden Abläufe der Simulation stoppen (Pakete unterwegs, Wiederholungen …)
+	clearAllSimTimers();
+
 	for (const { cableuuid } of [...cables]) {
 		removeCable(cableuuid);
 	}
@@ -256,22 +267,35 @@ export function resetProject() {
 		if (node instanceof Host) node.dispose();
 	}
 	nodes.splice(0);
-	windows.splice(0);
-	hosts.splice(0);
 
-	pan.x = 0;
-	pan.y = 0;
-	zoom.value = 1;
+	if (!keepView) {
+		windows.splice(0);
+		hosts.splice(0);
+
+		pan.x = 0;
+		pan.y = 0;
+		zoom.value = 1;
+
+		nodeToSniff.nodeUuid = '';
+		nodeToSniff.dataLinkLayerUuid = '';
+	}
 
 	editNode.uuid = '';
-	nodeToSniff.nodeUuid = '';
-	nodeToSniff.dataLinkLayerUuid = '';
-
 	highlightedCable.uuid = '';
 	newCable.adding = false;
 	newCable.uuids = [];
 
 	SimulationEventBus.getInstance().clear();
+}
+
+/**
+ * Beendet die Simulation: stoppt alle laufenden Abläufe und baut das Netz aus seinem gespeicherten
+ * Zustand neu auf. Damit sind alle Laufzeitdaten (Verbindungen, ARP-/MAC-Tabellen, DHCP-Leases,
+ * Mitschnitte …) wieder im Ausgangszustand; Konfiguration, Dateien und Fenster bleiben erhalten.
+ */
+export function stopSimulation(): void {
+	clearAllSimTimers();
+	loadState(saveState(), true);
 }
 
 // ---------------------------------------------------------------------------

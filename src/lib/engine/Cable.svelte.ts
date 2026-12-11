@@ -12,6 +12,7 @@ import { SwitchPort } from './SwitchPort.ts';
 import { settings } from '../states/settings.svelte';
 import { getColorForProtocol, getPacketTrackingId } from './helpers.ts';
 import { SimulationEventBus } from './SimulationEventBus';
+import { simTimeout } from './simulationTimers';
 
 export class Cable {
 	public uuid: string;
@@ -123,7 +124,7 @@ export class Cable {
 		}
 		this.transmittingFromA = sender === this.endA;
 
-		setTimeout(() => {
+		simTimeout(() => {
 			this.currentlyTransmitting = this.currentlyTransmitting.filter((f) => f.uuid !== frame.uuid);
 			receiver.receive(frame);
 		}, this.getTransmissionDelay()); // Simulate transmission delay

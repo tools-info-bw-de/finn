@@ -21,3 +21,9 @@ export function spawnPosition(): { x: number; y: number } {
 }
 
 export const windows = $state<WindowData[]>([]);
+
+/**
+ * Wird bei jedem Fokussieren eines Fensters (Klick ins Fenster, Klick auf den Knoten) hochgezählt,
+ * damit der Fensterinhalt reagieren kann (z. B. Terminal setzt den Cursor-Fokus).
+ */
+export const windowFocus = $state<{ nodeUuid: string; count: number }>({ nodeUuid: '', count: 0 });

@@ -7,6 +7,7 @@
 	import { SerializeAddon } from '@xterm/addon-serialize';
 	import { commandRegistry } from './Terminal/commands';
 	import { Host } from '$lib/engine/Host.svelte';
+	import { windowFocus } from '$lib/states/nodes.svelte';
 	import '@xterm/xterm/css/xterm.css';
 
 	let { host }: { host: Host } = $props();
@@ -268,13 +269,40 @@
 		// ResizeObserver des Fensters, in dem das Terminal liegt (auch bei herausgelösten Fenstern)
 		const stopObserving = observeSize(containerEl, fitToWindow);
 
+		// Beim Öffnen gleich lostippen können
+		focusTerminal();
+
+		// Herausgelöstes Fenster: Fokus des Browserfensters (Klick hinein, Klick auf den Knoten)
+		const ownerWindow = containerEl.ownerDocument.defaultView;
+		const isPopout = ownerWindow !== null && ownerWindow !== window;
+		if (isPopout) ownerWindow.addEventListener('focus', focusTerminal);
+
 		return () => {
+			if (isPopout) ownerWindow.removeEventListener('focus', focusTerminal);
 			stopObserving();
 			save(); // vor abort(), damit running erhalten bleibt
 			activeController?.abort();
 			disposed = true;
 			term.dispose();
 		};
+	});
+
+	/**
+	 * Setzt den Tastaturfokus ins Terminal. Erst im nächsten Frame: Ein Klick (mousedown) würde den
+	 * Fokus sonst direkt wieder auf das angeklickte Element bzw. die Seite legen.
+	 */
+	function focusTerminal(): void {
+		const ownerWindow = containerEl.ownerDocument.defaultView ?? window;
+		ownerWindow.requestAnimationFrame(() => {
+			if (!disposed) term.focus();
+		});
+	}
+
+	// Fenster wurde (erneut) in den Vordergrund geholt
+	$effect(() => {
+		if (windowFocus.nodeUuid !== host.uuid) return;
+		void windowFocus.count;
+		if (term) focusTerminal();
 	});
 
 	async function dispatchCommand(fullCmd: string) {

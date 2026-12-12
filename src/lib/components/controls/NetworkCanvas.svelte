@@ -5,6 +5,7 @@
 		nodeToSniff,
 		nodeSpawn,
 		windows,
+		windowFocus,
 		jitter
 	} from '$lib/states/nodes.svelte';
 	import { cables, highlightedCable, newCable, removeCable } from '$lib/states/cables.svelte';
@@ -600,6 +601,8 @@
 	}
 
 	function focusWindow(nodeUuid: string) {
+		windowFocus.nodeUuid = nodeUuid;
+		windowFocus.count++;
 		const win = windows.find((w) => w.nodeUuid === nodeUuid);
 		if (win?.poppedOut && focusPopout(nodeUuid)) return;
 		if (win) {

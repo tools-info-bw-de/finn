@@ -299,14 +299,24 @@
 	}
 </script>
 
-<div class="terminal-container" bind:this={containerEl}></div>
+<!-- Padding nur am äußeren Rahmen: Der FitAddon misst das Elternelement von xterm und würde ein
+     Padding dort als nutzbare Höhe mitzählen (letzte Zeile ragte dann aus dem Fenster). -->
+<div class="terminal-frame">
+	<div class="terminal-container" bind:this={containerEl}></div>
+</div>
 
 <style>
+	/* Füllt den Rest des App-Fensters; die Terminalgröße richtet sich danach (nicht umgekehrt) */
+	.terminal-frame {
+		flex: 1;
+		min-height: 0;
+		padding: 8px;
+		background: #181825;
+	}
+
 	.terminal-container {
 		width: 100%;
+		height: 100%;
 		overflow: hidden;
-		background: #181825;
-		padding: 8px;
-		box-sizing: border-box;
 	}
 </style>

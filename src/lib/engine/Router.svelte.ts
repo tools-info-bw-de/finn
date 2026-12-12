@@ -1,6 +1,6 @@
 import type { ARPPacket, ICMPPacket, IPPacket, TCPSegment, UDPDatagram } from './types';
 import type { NetworkNode } from './types';
-import { getPacketTrackingId, ipToInt } from './helpers';
+import { getPacketTrackingId, ipToInt, isTracerouteProbe } from './helpers';
 import { RouterInterface } from './RouterInterface.svelte';
 import { SimulationEventBus } from './SimulationEventBus';
 import { spawnPosition } from '$lib/states/nodes.svelte';
@@ -120,6 +120,7 @@ export class Router implements NetworkNode {
 			iface.networkLayer.receive = originalReceive;
 			this.originalReceivers.delete(iface);
 		}
+		iface.networkLayer.routeOutgoing = undefined;
 
 		const cableUuid = iface.dataLinkLayer.cable?.uuid;
 		if (cableUuid) {
@@ -211,6 +212,8 @@ export class Router implements NetworkNode {
 	private attachPacketListener(iface: RouterInterface): void {
 		const originalReceive = iface.networkLayer.receive.bind(iface.networkLayer);
 		this.originalReceivers.set(iface, originalReceive);
+		// Selbst erzeugte Pakete (ICMP-Fehler, Ping-Antworten) über die Routingtabelle verschicken
+		iface.networkLayer.routeOutgoing = (ipPacket) => this.sendOwnPacket(ipPacket, iface);
 
 		iface.networkLayer.receive = (packet, type) => {
 			if (type === 'ARP') {
@@ -238,12 +241,16 @@ export class Router implements NetworkNode {
 		};
 	}
 
-	public routePacket(ipPacket: IPPacket, ingressIface: RouterInterface): void {
-		// 1. TTL prüfen
-		ipPacket.header.ttl--;
-		if (ipPacket.header.ttl <= 0) {
+	public routePacket(receivedPacket: IPPacket, ingressIface: RouterInterface): void {
+		// 1. TTL um 1 verringern; erreicht sie 0, wird das Paket verworfen -> ICMP Time Exceeded.
+		// Weitergeleitet wird eine Kopie: Das empfangene Objekt gehört auch zu den bereits
+		// aufgezeichneten Frames (Sniffer des Senders), deren TTL sich sonst nachträglich ändern würde.
+		const ttl = receivedPacket.header.ttl - 1;
+		const ipPacket: IPPacket = { ...receivedPacket, header: { ...receivedPacket.header, ttl } };
+		if (ttl <= 0) {
 			const trackingId = getPacketTrackingId(ipPacket);
-			if (trackingId)
+			// Bei traceroute ist der TTL-Ablauf gewollt -> keine Meldung
+			if (trackingId && !isTracerouteProbe(ipPacket))
 				SimulationEventBus.getInstance().reportDiagnostic(
 					trackingId,
 					ingressIface.config,
@@ -267,6 +274,30 @@ export class Router implements NetworkNode {
 			return;
 		}
 
+		this.forwardViaRoute(ipPacket, route);
+	}
+
+	/**
+	 * Verschickt ein vom Router selbst erzeugtes Paket (z. B. ICMP Time Exceeded an den Absender
+	 * eines traceroute) über die passende Route – wie ein weitergeleitetes Paket, nur ohne TTL-Abzug.
+	 */
+	private sendOwnPacket(ipPacket: IPPacket, sourceIface: RouterInterface): void {
+		const route = this.findBestRoute(ipPacket.header.dstIp);
+		if (!route) {
+			const trackingId = getPacketTrackingId(ipPacket);
+			if (trackingId)
+				SimulationEventBus.getInstance().reportFailure(
+					trackingId,
+					sourceIface.config,
+					`Router "${this.name}" hat keine Route zu ${ipPacket.header.dstIp}.`
+				);
+			return;
+		}
+		this.forwardViaRoute(ipPacket, route);
+	}
+
+	/** Schickt ein Paket über das Interface der Route an den nächsten Hop (bzw. direkt ans Ziel). */
+	private forwardViaRoute(ipPacket: IPPacket, route: RouteEntry): void {
 		const egressIface = route.iface;
 
 		// 3. Next-Hop ermitteln

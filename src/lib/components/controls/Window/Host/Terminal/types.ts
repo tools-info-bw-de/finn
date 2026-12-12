@@ -9,3 +9,10 @@ export interface CommandContext {
 }
 
 export type CommandHandler = (ctx: CommandContext) => Promise<void>;
+
+/** Ein Terminal-Befehl mit Kurzhilfe (für help). */
+export interface CommandDefinition {
+	run: CommandHandler;
+	usage: string; // Aufruf, z. B. "ping <Ziel>"
+	description: string;
+}

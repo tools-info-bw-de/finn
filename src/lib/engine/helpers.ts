@@ -51,6 +51,11 @@ export function getPacketTrackingId(packet: IPPacket): string | undefined {
 }
 
 // Konvertiert IP-Adresse in eine 32-Bit-Zahl
+/** echo-request von traceroute (TTL-Ablauf unterwegs ist beabsichtigt). */
+export function isTracerouteProbe(packet: IPPacket): boolean {
+	return packet.header.protocol === 'ICMP' && (packet.payload as ICMPPacket).traceroute === true;
+}
+
 export function ipToInt(ip: string): number {
 	return ip.split('.').reduce((acc, octet) => ((acc << 8) + parseInt(octet, 10)) >>> 0, 0);
 }

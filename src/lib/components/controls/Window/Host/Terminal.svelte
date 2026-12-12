@@ -114,9 +114,7 @@
 		} else {
 			// Startmeldung & Begrüßung
 			term.writeln(`Willkommen auf \x1b[1m${host.name}\x1b[0m (${host.config.ipAddress})`);
-			term.writeln(
-				'Verfügbare Befehle: ' + Object.keys(commandRegistry).join(', ') + ', clear\r\n'
-			);
+			term.writeln('Eine Übersicht aller Befehle zeigt \x1b[1mhelp\x1b[0m.\r\n');
 			term.write(prompt());
 		}
 
@@ -284,19 +282,13 @@
 		const cmdName = parts[0].toLowerCase();
 		const args = parts.slice(1);
 
-		if (cmdName === 'clear') {
-			term.clear();
-			term.write(prompt());
-			return;
-		}
+		const command = Object.hasOwn(commandRegistry, cmdName) ? commandRegistry[cmdName] : undefined;
 
-		const handler = commandRegistry[cmdName];
-
-		if (handler) {
+		if (command) {
 			activeController = new AbortController();
 			try {
 				// Pausiert die Shell per Promise, bis das Programm beendet ist
-				await handler({
+				await command.run({
 					term,
 					args,
 					currentNode: host,
@@ -308,7 +300,7 @@
 				activeController = null;
 			}
 		} else {
-			term.writeln(`Befehl nicht gefunden: ${cmdName}`);
+			term.writeln(`Befehl nicht gefunden: ${cmdName} (Übersicht mit help)`);
 		}
 
 		if (!disposed) term.write(prompt());

@@ -84,7 +84,15 @@ export class ICMPService {
 		this.errorHandlers.set(protocol, handler);
 	}
 
-	public sendPing(targetIp: string, seq: number): void {
+	/**
+	 * @param options.ttl Start-TTL des IP-Pakets (traceroute zählt sie hoch)
+	 * @param options.traceroute kennzeichnet traceroute-Pakete (TTL-Ablauf ohne Meldung)
+	 */
+	public sendPing(
+		targetIp: string,
+		seq: number,
+		options: { ttl?: number; traceroute?: boolean } = {}
+	): void {
 		const startTime = performance.now();
 
 		const payload: ICMPPacket = {
@@ -93,6 +101,7 @@ export class ICMPService {
 			timestamp: startTime,
 			timeoutUuid: crypto.randomUUID() // Generiere eine eindeutige UUID für diesen Ping
 		};
+		if (options.traceroute) payload.traceroute = true;
 
 		SimulationEventBus.getInstance().registerOrigin(payload.timeoutUuid, this.networkLayer.config);
 		SimulationEventBus.getInstance().onExtinct(payload.timeoutUuid, (_id, message) => {
@@ -101,7 +110,7 @@ export class ICMPService {
 			this.emit('timeout', { seq, targetIp });
 		});
 
-		this.networkLayer.send(payload, targetIp, 'ICMP');
+		this.networkLayer.send(payload, targetIp, 'ICMP', options.ttl);
 	}
 
 	public sendUdpDestinationUnreachable(

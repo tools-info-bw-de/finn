@@ -9,7 +9,7 @@ import type {
 } from './types';
 import type { ArpService } from './services/ArpService.svelte';
 import { NetworkConfig } from './NetworkConfig.svelte';
-import { getPacketTrackingId, isValidIPv4, isSameSubnet } from './helpers';
+import { getPacketTrackingId, isTracerouteProbe, isValidIPv4, isSameSubnet } from './helpers';
 import { SimulationEventBus } from './SimulationEventBus';
 import { simTimeout } from './simulationTimers';
 
@@ -21,6 +21,13 @@ export class NetworkLayer implements LayerInterface {
 
 	// Standardmäßig false (Host). Auf true setzen für Router/Interfaces mit Forwarding.
 	public isForwardingEnabled: boolean = false;
+
+	/**
+	 * Nur bei Router-Schnittstellen: Selbst erzeugte Pakete (z. B. ICMP-Fehler, Ping-Antworten)
+	 * werden über die Routingtabelle des Routers verschickt statt nur über eigenes Netz und Gateway
+	 * der Schnittstelle.
+	 */
+	public routeOutgoing?: (ipPacket: IPPacket) => void;
 
 	// Register protocol handlers for ICMP, UDP, and TCP
 	private protocolHandlers = new Map<string, ProtocolHandler>();
@@ -38,14 +45,15 @@ export class NetworkLayer implements LayerInterface {
 	public send(
 		payload: ICMPPacket | UDPDatagram | TCPSegment,
 		destinationIp: string,
-		protocol: 'ICMP' | 'UDP' | 'TCP'
+		protocol: 'ICMP' | 'UDP' | 'TCP',
+		ttl = 64
 	): void {
 		const ipPacket: IPPacket = {
 			header: {
 				srcIp: this.config.ipAddress,
 				dstIp: destinationIp,
 				protocol,
-				ttl: 64
+				ttl
 			},
 			payload
 		};
@@ -76,6 +84,11 @@ export class NetworkLayer implements LayerInterface {
 						? `Netzwerkschnittstelle von ${this.config.ipAddress} ist nicht verfügbar.`
 						: `Zieladresse ${destinationIp} ist keine gültige IPv4-Adresse.`
 				);
+			return;
+		}
+
+		if (this.routeOutgoing) {
+			this.routeOutgoing(ipPacket);
 			return;
 		}
 
@@ -203,9 +216,15 @@ export class NetworkLayer implements LayerInterface {
 				const trackingId = getPacketTrackingId(ipPacket);
 				if (trackingId) SimulationEventBus.getInstance().emitExtinct(trackingId);
 			}
-		} else if (--ipPacket.header.ttl <= 0) {
+		} else if (!this.isForwardingEnabled) {
+			console.warn(
+				`IP packet not for this device. Expected ${this.config.ipAddress}, got ${ipPacket.header.dstIp}`
+			);
 			const trackingId = getPacketTrackingId(ipPacket);
-			if (trackingId)
+			if (trackingId) SimulationEventBus.getInstance().emitExtinct(trackingId);
+		} else if (ipPacket.header.ttl - 1 <= 0) {
+			const trackingId = getPacketTrackingId(ipPacket);
+			if (trackingId && !isTracerouteProbe(ipPacket))
 				SimulationEventBus.getInstance().reportDiagnostic(
 					trackingId,
 					this.config,
@@ -216,15 +235,12 @@ export class NetworkLayer implements LayerInterface {
 			console.warn(
 				`IP packet dropped due to TTL=0. Packet from ${ipPacket.header.srcIp} to ${ipPacket.header.dstIp}`
 			);
-		} else if (this.isForwardingEnabled) {
-			// ROUTER-MODUS: Paket weiterleiten
-			this.forward(ipPacket);
 		} else {
-			console.warn(
-				`IP packet not for this device. Expected ${this.config.ipAddress}, got ${ipPacket.header.dstIp}`
-			);
-			const trackingId = getPacketTrackingId(ipPacket);
-			if (trackingId) SimulationEventBus.getInstance().emitExtinct(trackingId);
+			// ROUTER-MODUS: Kopie mit verringerter TTL weiterleiten (aufgezeichnete Frames bleiben unverändert)
+			this.forward({
+				...ipPacket,
+				header: { ...ipPacket.header, ttl: ipPacket.header.ttl - 1 }
+			});
 		}
 	}
 

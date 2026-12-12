@@ -41,6 +41,7 @@ export interface ICMPPacket {
 	seq?: number; // Only for echo-request and echo-reply
 	timestamp?: number; // Only for echo-request and echo-reply
 	timeoutUuid: string; // Only for time-exceeded and destination-unreachable
+	traceroute?: boolean; // echo-request von traceroute: TTL-Ablauf ist beabsichtigt (keine Meldung)
 	// Only for errors: Kontext des Pakets, das den Fehler ausgelöst hat (Demux wie bei echtem ICMP)
 	original?: {
 		protocol: 'ICMP' | 'UDP' | 'TCP';

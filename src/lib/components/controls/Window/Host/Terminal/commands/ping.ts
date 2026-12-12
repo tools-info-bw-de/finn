@@ -1,5 +1,5 @@
 import { isSameSubnet, isValidIPv4 } from '$lib/engine/helpers';
-import { DNSLookupError } from '$lib/engine/services/DNSService.svelte';
+import { dnsErrorText } from './format';
 import type { CommandHandler } from '../types';
 import { simTimeout } from '$lib/engine/simulationTimers';
 
@@ -15,14 +15,7 @@ export const pingCommand: CommandHandler = async ({ term, args, currentNode, sig
 	try {
 		targetIp = await currentNode.dns.resolveAddress(target);
 	} catch (error) {
-		if (error instanceof DNSLookupError && error.kind === 'icmp-unreachable') {
-			term.writeln(`\x1b[31mDNS-Server nicht erreichbar: ${error.message}\x1b[0m`);
-		} else if (error instanceof DNSLookupError && error.kind === 'packet-lost') {
-			term.writeln(`\x1b[31mDNS-Anfrage ohne Antwort verloren gegangen: ${error.message}\x1b[0m`);
-		} else {
-			const message = error instanceof Error ? error.message : String(error);
-			term.writeln(`\x1b[31mDNS-Auflösung fehlgeschlagen: ${message}\x1b[0m`);
-		}
+		term.writeln(`\x1b[31m${dnsErrorText(error)}\x1b[0m`);
 		return;
 	}
 

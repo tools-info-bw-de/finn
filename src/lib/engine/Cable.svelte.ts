@@ -14,14 +14,68 @@ import { getColorForProtocol, getPacketTrackingId } from './helpers.ts';
 import { SimulationEventBus } from './SimulationEventBus';
 import { simTimeout } from './simulationTimers';
 
+/**
+ * Farbkategorien der Pakete, aufsteigend nach Priorität: Laufen mehrere Pakete gleichzeitig über
+ * ein Kabel, nimmt das Kabel die Farbe des Pakets mit der höchsten Priorität an.
+ */
+const COLOR_PRIORITY = [
+	'Ethernet',
+	'ARP',
+	'DHCP',
+	'IP',
+	'ICMP',
+	'UDP',
+	'TCP',
+	'Anwendung',
+	'DNS',
+	'TLS',
+	'ERROR'
+] as const;
+type ColorCategory = (typeof COLOR_PRIORITY)[number];
+
+/** Ein Paket, das gerade über das Kabel läuft (je Paket ein eigener Kreis in der Darstellung). */
+export type CableTransmission = {
+	id: number;
+	fromA: boolean;
+	color: string;
+	priority: number;
+	duration: number; // Laufzeit in ms (Dauer der Animation)
+};
+
+let nextTransmissionId = 1;
+
+/** Farbkategorie eines Ethernet-Rahmens (wie im Sniffer). */
+function colorCategory(frame: EthernetFrame): ColorCategory {
+	if (frame.header.type === 'ARP') return 'ARP';
+	if (frame.header.type !== 'IP') return 'Ethernet';
+	const ipPacket = frame.payload as IPPacket;
+	switch (ipPacket.header.protocol) {
+		case 'ICMP': {
+			const type = (ipPacket.payload as ICMPPacket).type;
+			return type === 'time-exceeded' || type === 'destination-unreachable' ? 'ERROR' : 'ICMP';
+		}
+		case 'UDP': {
+			const protocol = (ipPacket.payload as UDPDatagram).header.protocol;
+			return protocol === 'DHCP' || protocol === 'DNS' ? protocol : 'UDP';
+		}
+		case 'TCP': {
+			// Segmente mit Anwendungsdaten (HTTP, SMTP, IMAP, TLS) sind als solche gekennzeichnet
+			const protocol = (ipPacket.payload as TCPSegment).header.protocol;
+			if (!protocol) return 'TCP';
+			return protocol === 'TLS' ? 'TLS' : 'Anwendung';
+		}
+		default:
+			return 'IP';
+	}
+}
+
 export class Cable {
 	public uuid: string;
 	public endA?: CableEndpoint;
 	public endB?: CableEndpoint;
 
 	public highlighted = $state<boolean>(false);
-	private currentlyTransmitting = $state<EthernetFrame[]>([]);
-	private transmittingFromA = $state<boolean>(false);
+	private transmissions = $state<CableTransmission[]>([]);
 
 	constructor(a: CableEndpoint, b: CableEndpoint) {
 		this.uuid = crypto.randomUUID();
@@ -69,42 +123,24 @@ export class Cable {
 	}
 
 	public get isTransmitting(): boolean {
-		return this.currentlyTransmitting.length > 0;
+		return this.transmissions.length > 0;
 	}
 
-	public get isTransmittingFromA(): boolean {
-		return this.transmittingFromA;
+	/** Alle Pakete, die gerade über das Kabel laufen (in beide Richtungen). */
+	public get activeTransmissions(): CableTransmission[] {
+		return this.transmissions;
 	}
 
+	/** Farbe des Kabels: die des laufenden Pakets mit der höchsten Priorität. */
 	public get transmissionColor(): string {
-		if (this.currentlyTransmitting.length === 0) {
+		if (this.transmissions.length === 0) {
 			return '#89b4fa'; // Blue when not transmitting
 		}
-
-		const ethernet = this.currentlyTransmitting[this.currentlyTransmitting.length - 1];
-		if (ethernet.header.type === 'ARP') {
-			return getColorForProtocol('ARP');
+		let top = this.transmissions[0];
+		for (const transmission of this.transmissions) {
+			if (transmission.priority > top.priority) top = transmission;
 		}
-
-		const ippacket = ethernet.payload as IPPacket;
-		if (ippacket.header.protocol === 'ICMP') {
-			const t = (ippacket.payload as ICMPPacket).type;
-			if (t === 'time-exceeded' || t === 'destination-unreachable') {
-				return getColorForProtocol('ERROR');
-			}
-			return getColorForProtocol('ICMP');
-		} else {
-			if (ippacket.header.protocol === 'UDP') {
-				return getColorForProtocol((ippacket.payload as UDPDatagram).header.protocol);
-			} else {
-				// Segmente mit Anwendungsdaten (HTTP, SMTP, IMAP, TLS) sind als solche gekennzeichnet
-				const applicationProtocol = (ippacket.payload as TCPSegment).header.protocol;
-				if (applicationProtocol) {
-					return getColorForProtocol(applicationProtocol === 'TLS' ? 'TLS' : 'Anwendung');
-				}
-				return getColorForProtocol('TCP');
-			}
-		}
+		return top.color;
 	}
 
 	public getTransmissionDelay(): number {
@@ -115,21 +151,28 @@ export class Cable {
 	}
 
 	public transmit(sender: CableEndpoint, frame: EthernetFrame): void {
-		this.currentlyTransmitting.push(frame);
-
 		const receiver = sender === this.endA ? this.endB : this.endA;
 		if (!receiver) {
-			this.currentlyTransmitting = this.currentlyTransmitting.filter((f) => f.uuid !== frame.uuid);
 			this.reportDroppedFrame(frame);
 			console.warn('No receiver connected to the cable.', this.uuid, this.endA, this.endB);
 			return;
 		}
-		this.transmittingFromA = sender === this.endA;
+
+		const category = colorCategory(frame);
+		const id = nextTransmissionId++;
+		const duration = this.getTransmissionDelay();
+		this.transmissions.push({
+			id,
+			fromA: sender === this.endA,
+			color: getColorForProtocol(category),
+			priority: COLOR_PRIORITY.indexOf(category),
+			duration
+		});
 
 		simTimeout(() => {
-			this.currentlyTransmitting = this.currentlyTransmitting.filter((f) => f.uuid !== frame.uuid);
+			this.transmissions = this.transmissions.filter((t) => t.id !== id);
 			receiver.receive(frame);
-		}, this.getTransmissionDelay()); // Simulate transmission delay
+		}, duration); // Simulate transmission delay
 	}
 
 	private reportDroppedFrame(frame: EthernetFrame): void {

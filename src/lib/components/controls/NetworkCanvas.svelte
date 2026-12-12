@@ -913,19 +913,21 @@
 						class="cable"
 					/>
 				</g>
-				<circle
-					r="10"
-					fill={c.cable.transmissionColor}
-					style="--path: path('{getCablePath(
-						start.x,
-						start.y,
-						end.x,
-						end.y
-					)}'); --duration: {c.cable.getTransmissionDelay()}ms;"
-					class="moving-dot"
-					class:fromB={c.cable.isTransmittingFromA === false}
-					class:active={c.cable.isTransmitting}
-				/>
+				<!-- Ein Kreis je Paket auf dem Kabel; er läuft einmal von Ende zu Ende -->
+				{#each c.cable.activeTransmissions as transmission (transmission.id)}
+					<circle
+						r="10"
+						fill={transmission.color}
+						style="--path: path('{getCablePath(
+							start.x,
+							start.y,
+							end.x,
+							end.y
+						)}'); --duration: {transmission.duration}ms;"
+						class="moving-dot"
+						class:fromB={!transmission.fromA}
+					/>
+				{/each}
 			{/each}
 			{#if newCable.adding && mousePointer && newCable.uuids.length === 1}
 				{@const start = getNodeCenter(newCable.uuids[0])}
@@ -1083,14 +1085,11 @@
 
 	.moving-dot {
 		offset-path: var(--path);
+		animation: move var(--duration) linear forwards;
 	}
 
-	.moving-dot.active:not(.fromB) {
-		animation: move var(--duration) linear infinite;
-	}
-
-	.moving-dot.active.fromB {
-		animation: moveBack var(--duration) linear infinite;
+	.moving-dot.fromB {
+		animation-name: moveBack;
 	}
 
 	@keyframes move {

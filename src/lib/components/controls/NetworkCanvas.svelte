@@ -1214,6 +1214,15 @@
 		user-select: none;
 	}
 
+	/* Unsichtbar vergrößerte Klickfläche: Klicks knapp neben dem Icon treffen den Knoten statt
+	   eines darunterliegenden Kabels (das im Editor sonst gelöscht würde) */
+	.network-node::before {
+		content: '';
+		position: absolute;
+		inset: -14px;
+		border-radius: 16px;
+	}
+
 	.network-node img {
 		-webkit-touch-callout: none;
 		-webkit-user-select: none;

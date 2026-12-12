@@ -6,6 +6,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import CodeEditor from './CodeEditor.svelte';
 	import { onOwnerWindow } from '../ownerWindow';
+	import { cssZoomOf } from '../windowZoom';
 
 	let { host }: { host: Host } = $props();
 
@@ -34,8 +35,11 @@
 	function doSidebarResize(e: PointerEvent) {
 		if (!resizing || !appEl) return;
 		const rect = appEl.getBoundingClientRect();
-		const max = Math.max(MIN_SIDEBAR, rect.width - MIN_MAIN);
-		editor.sidebarWidth = Math.round(Math.min(Math.max(e.clientX - rect.left, MIN_SIDEBAR), max));
+		const zoom = cssZoomOf(appEl); // Fenster-Zoom: Mauskoordinaten -> CSS-Pixel
+		const max = Math.max(MIN_SIDEBAR, rect.width / zoom - MIN_MAIN);
+		editor.sidebarWidth = Math.round(
+			Math.min(Math.max((e.clientX - rect.left) / zoom, MIN_SIDEBAR), max)
+		);
 	}
 
 	function stopSidebarResize(e: PointerEvent) {
@@ -144,8 +148,14 @@
 		event.preventDefault();
 		event.stopPropagation();
 		const rect = appEl?.getBoundingClientRect();
-		if (!rect) return;
-		menu = { x: event.clientX - rect.left, y: event.clientY - rect.top, path, dir };
+		if (!rect || !appEl) return;
+		const zoom = cssZoomOf(appEl);
+		menu = {
+			x: (event.clientX - rect.left) / zoom,
+			y: (event.clientY - rect.top) / zoom,
+			path,
+			dir
+		};
 	}
 
 	function closeMenu(event: Event) {

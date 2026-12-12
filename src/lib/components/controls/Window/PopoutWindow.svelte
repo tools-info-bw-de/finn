@@ -5,6 +5,8 @@
 	import WindowContent from './WindowContent.svelte';
 	import { returnPopout } from './popout';
 	import { windowTitle } from './windowTitle';
+	import ZoomResetButton from './ZoomResetButton.svelte';
+	import { ctrlWheelZoom } from './windowZoom';
 
 	let { win }: { win: WindowData } = $props();
 
@@ -17,7 +19,15 @@
 	});
 </script>
 
-<div class="popout d-flex flex-column" bind:this={root}>
+<!-- Strg+Mausrad zoomt nur den Inhalt (der Browser-Zoom gälte sonst für die ganze finn-Seite) -->
+<div
+	class="popout d-flex flex-column"
+	bind:this={root}
+	{@attach ctrlWheelZoom(
+		() => win.zoom ?? 1,
+		(value) => (win.zoom = value)
+	)}
+>
 	<div class="popout-header">
 		<WindowTitle
 			nodeUuid={win.nodeUuid}
@@ -25,29 +35,32 @@
 			sniffedNode={win.sniffedNode}
 			bind:snifferView={win.snifferView}
 		/>
-		<button
-			type="button"
-			class="return-btn"
-			title="Zurück ins Hauptfenster"
-			aria-label="Zurück ins Hauptfenster"
-			onclick={() => returnPopout(win.nodeUuid)}
-		>
-			<svg
-				viewBox="0 0 24 24"
-				aria-hidden="true"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
+		<div class="d-flex flex-row align-items-center gap-1">
+			<ZoomResetButton zoom={win.zoom ?? 1} onreset={() => (win.zoom = 1)} />
+			<button
+				type="button"
+				class="return-btn"
+				title="Zurück ins Hauptfenster"
+				aria-label="Zurück ins Hauptfenster"
+				onclick={() => returnPopout(win.nodeUuid)}
 			>
-				<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-				<line x1="21" y1="3" x2="10" y2="14" />
-				<polyline points="10 8 10 14 16 14" />
-			</svg>
-		</button>
+				<svg
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+					<line x1="21" y1="3" x2="10" y2="14" />
+					<polyline points="10 8 10 14 16 14" />
+				</svg>
+			</button>
+		</div>
 	</div>
-	<div class="popout-content">
+	<div class="popout-content" style:zoom={win.zoom ?? 1}>
 		<WindowContent
 			nodeUuid={win.nodeUuid}
 			isSniffer={win.isSniffer}

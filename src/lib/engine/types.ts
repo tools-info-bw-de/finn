@@ -120,6 +120,7 @@ export interface WindowData {
 	zIndex: number;
 	open: boolean;
 	poppedOut?: boolean; // in eigenem Browserfenster (dann nicht auf der Seite angezeigt)
+	zoom?: number; // Zoom des Fensterinhalts (1 = 100 %), Strg+Mausrad
 }
 
 export interface TerminalState {

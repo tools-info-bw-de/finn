@@ -1035,6 +1035,7 @@
 			bind:y={win.y}
 			bind:width={win.width}
 			bind:height={win.height}
+			bind:zoom={win.zoom}
 			zIndex={win.zIndex}
 			onFocus={() => focusWindow(win.nodeUuid)}
 			onClose={() => closeWindow(win.nodeUuid)}

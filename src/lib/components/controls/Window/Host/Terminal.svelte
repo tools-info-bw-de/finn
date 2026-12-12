@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { observeSize } from '../ownerWindow';
+	import { cssZoomOf } from '../windowZoom';
 	import { onMount } from 'svelte';
 	import { Terminal } from '@xterm/xterm';
 	import { FitAddon } from '@xterm/addon-fit';
@@ -14,7 +15,22 @@
 	// svelte-ignore state_referenced_locally
 	const session = host.terminalState();
 
+	let frameEl: HTMLDivElement;
 	let containerEl: HTMLDivElement;
+	const FONT_SIZE = 13;
+
+	/**
+	 * Passt das Terminal an Fenstergröße und Fenster-Zoom an. xterm rechnet Mauspositionen
+	 * (Textauswahl) ohne CSS-Zoom. Deshalb wird der Zoom am Terminal aufgehoben und stattdessen die
+	 * Schrift entsprechend vergrößert.
+	 */
+	function fitToWindow(): void {
+		const zoom = cssZoomOf(frameEl);
+		containerEl.style.zoom = String(1 / zoom);
+		const fontSize = Math.round(FONT_SIZE * zoom * 10) / 10;
+		if (term.options.fontSize !== fontSize) term.options.fontSize = fontSize;
+		fitAddon.fit();
+	}
 	let term: Terminal;
 	let fitAddon: FitAddon;
 	let serializeAddon: SerializeAddon;
@@ -61,7 +77,7 @@
 		term = new Terminal({
 			theme: { background: '#181825', foreground: '#cdd6f4', cursor: '#f5e0dc' },
 			fontFamily: 'Consolas, monospace',
-			fontSize: 13,
+			fontSize: FONT_SIZE,
 			cursorBlink: true
 		});
 
@@ -70,7 +86,7 @@
 		term.loadAddon(fitAddon);
 		term.loadAddon(serializeAddon);
 		term.open(containerEl);
-		fitAddon.fit();
+		fitToWindow();
 
 		term.attachCustomKeyEventHandler((e: KeyboardEvent) => {
 			// Capture Ctrl+L to clear the terminal
@@ -252,7 +268,7 @@
 		});
 
 		// ResizeObserver des Fensters, in dem das Terminal liegt (auch bei herausgelösten Fenstern)
-		const stopObserving = observeSize(containerEl, () => fitAddon.fit());
+		const stopObserving = observeSize(containerEl, fitToWindow);
 
 		return () => {
 			stopObserving();
@@ -301,7 +317,7 @@
 
 <!-- Padding nur am äußeren Rahmen: Der FitAddon misst das Elternelement von xterm und würde ein
      Padding dort als nutzbare Höhe mitzählen (letzte Zeile ragte dann aus dem Fenster). -->
-<div class="terminal-frame">
+<div class="terminal-frame" bind:this={frameEl}>
 	<div class="terminal-container" bind:this={containerEl}></div>
 </div>
 

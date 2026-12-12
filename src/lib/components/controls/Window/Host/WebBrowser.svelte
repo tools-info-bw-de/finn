@@ -70,10 +70,29 @@
 		void browser.navigate(browser.url);
 	}
 
-	// Klick auf einen Link innerhalb der Seite
+	// Nachrichten der Seite: Klick auf einen Link, Strg+Mausrad
 	function handleMessage(event: MessageEvent) {
 		if (!frame || event.source !== frame.contentWindow) return;
-		const data = event.data as { type?: string; href?: unknown };
+		const data = event.data as {
+			type?: string;
+			href?: unknown;
+			deltaY?: unknown;
+			deltaMode?: unknown;
+		};
+		// Strg+Mausrad in der Seite: als Rad-Ereignis am iframe nachbilden -> zoomt das Fenster
+		if (data?.type === 'finn-zoom' && typeof data.deltaY === 'number') {
+			const view = frame.ownerDocument.defaultView ?? window;
+			frame.dispatchEvent(
+				new view.WheelEvent('wheel', {
+					deltaY: data.deltaY,
+					deltaMode: typeof data.deltaMode === 'number' ? data.deltaMode : 0,
+					ctrlKey: true,
+					bubbles: true,
+					cancelable: true
+				})
+			);
+			return;
+		}
 		if (data?.type !== 'finn-navigate' || typeof data.href !== 'string') return;
 		void browser.navigate(data.href, browser.pageUrl ?? undefined);
 	}

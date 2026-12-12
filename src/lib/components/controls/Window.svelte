@@ -4,6 +4,8 @@
 	import type { SnifferView } from '$lib/engine/types';
 	import WindowTitle from './Window/WindowTitle.svelte';
 	import WindowContent from './Window/WindowContent.svelte';
+	import ZoomResetButton from './Window/ZoomResetButton.svelte';
+	import { ctrlWheelZoom } from './Window/windowZoom';
 
 	let {
 		nodeUuid,
@@ -14,6 +16,7 @@
 		y = $bindable(100),
 		width = $bindable(320),
 		height = $bindable(220),
+		zoom = $bindable(), // undefined = 100 % (ältere Speicherstände)
 		zIndex = 100,
 		onClose,
 		onFocus,
@@ -27,6 +30,7 @@
 		y: number;
 		width: number;
 		height: number;
+		zoom?: number;
 		zIndex: number;
 		onClose: () => void;
 		onFocus: () => void;
@@ -157,6 +161,10 @@
 	bind:this={windowEl}
 	style="left: {x}px; top: {y}px; width: {width}px; height: {height}px; z-index: {zIndex};"
 	onpointerdown={onFocus}
+	{@attach ctrlWheelZoom(
+		() => zoom ?? 1,
+		(value) => (zoom = value)
+	)}
 	transition:scale={{ duration: 180, start: 0.92, opacity: 0, easing: cubicOut }}
 >
 	<!-- Header / Drag Handle -->
@@ -169,6 +177,7 @@
 	>
 		<WindowTitle {nodeUuid} {isSniffer} {sniffedNode} bind:snifferView />
 		<div class="header-buttons d-flex flex-row align-items-center gap-1">
+			<ZoomResetButton zoom={zoom ?? 1} onreset={() => (zoom = 1)} />
 			<button
 				class="popout-btn"
 				title="In eigenem Browserfenster öffnen"
@@ -205,7 +214,7 @@
 	</div>
 
 	<!-- Inhalt -->
-	<div class="window-content">
+	<div class="window-content" style:zoom={zoom ?? 1}>
 		<WindowContent {nodeUuid} {isSniffer} {sniffedNode} {snifferView} />
 	</div>
 

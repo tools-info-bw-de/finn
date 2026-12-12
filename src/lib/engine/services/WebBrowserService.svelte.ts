@@ -75,6 +75,12 @@ const PAGE_RUNTIME = `(function () {
 		replacement.textContent = data.content;
 		el.replaceWith(replacement);
 	});
+	// Strg+Mausrad an das finn-Fenster weitergeben (zoomt das Fenster statt der ganzen Seite)
+	document.addEventListener('wheel', function (event) {
+		if (!event.ctrlKey) return;
+		event.preventDefault();
+		window.parent.postMessage({ type: 'finn-zoom', deltaY: event.deltaY, deltaMode: event.deltaMode }, '*');
+	}, { passive: false });
 	document.addEventListener('click', function (event) {
 		var link = event.target && event.target.closest && event.target.closest('a[href]');
 		if (!link) return;

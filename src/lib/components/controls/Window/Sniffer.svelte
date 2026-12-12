@@ -15,6 +15,7 @@
 	import { decodeDHCPMessage, type DHCPMessage } from '$lib/engine/services/DHCPService.svelte';
 	import { mailShortText } from '$lib/engine/mail';
 	import { observeSize } from './ownerWindow';
+	import { cssZoomOf } from './windowZoom';
 	import { tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import {
@@ -521,8 +522,12 @@
 	function doResize(e: PointerEvent) {
 		if (!resizing || !snifferEl) return;
 		const rect = snifferEl.getBoundingClientRect();
+		const zoom = cssZoomOf(snifferEl); // Fenster-Zoom: Mauskoordinaten -> CSS-Pixel
 		// Tabelle und Details behalten jeweils mindestens 60px
-		detailsHeight = Math.min(Math.max(rect.bottom - e.clientY, 60), rect.height - 60);
+		detailsHeight = Math.min(
+			Math.max((rect.bottom - e.clientY) / zoom, 60),
+			rect.height / zoom - 60
+		);
 	}
 
 	function stopResize(e: PointerEvent) {
@@ -544,9 +549,13 @@
 	function doPreviewResize(e: PointerEvent) {
 		if (!resizingPreview || !lowerEl) return;
 		const rect = lowerEl.getBoundingClientRect();
+		const zoom = cssZoomOf(lowerEl);
 		// Vorschau und Details behalten jeweils mindestens 100px
 		previewWidth = Math.round(
-			Math.min(Math.max(e.clientX - rect.left, 100), Math.max(rect.width - 100, 100))
+			Math.min(
+				Math.max((e.clientX - rect.left) / zoom, 100),
+				Math.max(rect.width / zoom - 100, 100)
+			)
 		);
 	}
 
@@ -1114,11 +1123,13 @@
 		const head = tableScroll.querySelector<HTMLElement>('thead, .sequenceDeviceList');
 		const container = tableScroll.getBoundingClientRect();
 		const target = el.getBoundingClientRect();
-		const visibleTop = container.top + (head?.offsetHeight ?? 0);
+		// Rechtecke sind mit dem Fenster-Zoom skaliert, offsetHeight und scrollTop nicht
+		const zoom = cssZoomOf(tableScroll);
+		const visibleTop = container.top + (head?.offsetHeight ?? 0) * zoom;
 		if (target.top < visibleTop) {
-			tableScroll.scrollTop -= visibleTop - target.top;
+			tableScroll.scrollTop -= (visibleTop - target.top) / zoom;
 		} else if (target.bottom > container.bottom) {
-			tableScroll.scrollTop += target.bottom - container.bottom;
+			tableScroll.scrollTop += (target.bottom - container.bottom) / zoom;
 		}
 	}
 

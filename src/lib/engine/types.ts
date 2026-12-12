@@ -73,7 +73,7 @@ export interface TCPSegment {
 			FIN: boolean;
 			RST: boolean;
 		};
-		protocol?: 'HTTP' | 'SMTP' | 'IMAP';
+		protocol?: 'HTTP' | 'SMTP' | 'IMAP' | 'TLS';
 	};
 	payload: Uint8Array;
 }

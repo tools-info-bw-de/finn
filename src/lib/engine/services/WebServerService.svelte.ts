@@ -21,6 +21,18 @@ import {
 import { vhostIndexHtml } from '../defaultWebsite';
 import type { VHost, WebServerState } from '../types';
 import type { TCPConnection, TCPService } from './TCPService';
+import {
+	formatPublicKey,
+	generateRsaKey,
+	isCertificate,
+	isRsaKey,
+	parseCertificateNames,
+	TLS_PORT,
+	type Certificate,
+	type RsaKey
+} from '../tls';
+import { serverHandshake } from './TlsConnection';
+import { isIssuedByCA, issueCertificate } from '$lib/states/certificateAuthority.svelte';
 
 export { DEFAULT_DOCUMENT_ROOT, WEB_ROOT, WEB_SERVER_PORT } from '../http';
 
@@ -39,6 +51,8 @@ type WebConnectionState = {
 	responding: boolean;
 	// true, sobald der Server die Verbindung schließen will -> weitere Anfragen werden ignoriert
 	closing: boolean;
+	// über HTTPS (Port 443) angenommen
+	secure: boolean;
 };
 
 export class WebServerService implements WebServerState {
@@ -47,8 +61,14 @@ export class WebServerService implements WebServerState {
 	public useVHosts = $state(false);
 	public vhosts = $state<VHost[]>([]);
 	public log = $state<WebServerLogEntry[]>([]);
+	// HTTPS: Namen/IPs im Zertifikat, Schlüsselpaar des Servers und das von der CA signierte Zertifikat
+	public httpsEnabled = $state(false);
+	public certificateNames = $state<string[]>([]);
+	public serverKey = $state<RsaKey | null>(null);
+	public certificate = $state<Certificate | null>(null);
 	private connections = new SvelteMap<TCPConnection, WebConnectionState>();
 	private releaseListener: (() => void) | undefined;
+	private releaseTlsListener: (() => void) | undefined;
 
 	constructor(
 		private readonly tcp: TCPService,
@@ -62,7 +82,7 @@ export class WebServerService implements WebServerState {
 			WEB_SERVER_PORT,
 			(connection) => {
 				if (active) {
-					this.acceptConnection(connection);
+					this.acceptConnection(connection, false);
 				} else {
 					try {
 						connection.close();
@@ -79,12 +99,94 @@ export class WebServerService implements WebServerState {
 		};
 		this.serverRunning = true;
 		this.logNotice(`Webserver gestartet, lauscht auf Port ${WEB_SERVER_PORT}`);
+		if (this.httpsEnabled) this.startTls();
+	}
+
+	/** Lauscht auf Port 443 und führt für jede Verbindung zuerst den TLS-Handshake durch. */
+	private startTls(): void {
+		if (this.releaseTlsListener) return;
+		let active = true;
+		const release = this.tcp.listen(
+			TLS_PORT,
+			(connection) => {
+				if (active && this.certificate && this.serverKey) {
+					this.acceptTls(connection, () => active);
+				} else {
+					try {
+						connection.close();
+					} catch {
+						return;
+					}
+				}
+			},
+			'TLS'
+		);
+		this.releaseTlsListener = () => {
+			active = false;
+			release();
+		};
+		this.logNotice(`HTTPS aktiv, lauscht auf Port ${TLS_PORT}`);
+	}
+
+	private stopTls(): void {
+		this.releaseTlsListener?.();
+		this.releaseTlsListener = undefined;
+	}
+
+	private acceptTls(connection: TCPConnection, isActive: () => boolean): void {
+		const client = `${connection.remoteIp}:${connection.remotePort}`;
+		serverHandshake(connection, this.certificate!, this.serverKey!).then(
+			({ channel, session }) => {
+				if (!isActive()) {
+					channel.close();
+					return;
+				}
+				this.logNotice(
+					`TLS-Handshake mit ${client}: SNI ${session.serverName || '-'}, ` +
+						`A = ${session.A}, b = ${session.b}, B = ${session.B}, K = Aᵇ mod p = ${session.K}`
+				);
+				this.acceptConnection(channel, true);
+			},
+			(error: unknown) => {
+				this.logError(
+					`[client ${client}] TLS: ${error instanceof Error ? error.message : String(error)}`
+				);
+			}
+		);
+	}
+
+	/**
+	 * Aktiviert HTTPS: erzeugt ein Schlüsselpaar und lässt sich von der CA ein Zertifikat für die
+	 * angegebenen Namen/IPs ausstellen. Wirft einen Fehler bei ungültigen Namen.
+	 */
+	public enableHttps(namesInput: string): void {
+		const names = parseCertificateNames(namesInput);
+		const key = generateRsaKey();
+		this.certificateNames = names;
+		this.serverKey = key;
+		this.certificate = issueCertificate(names, { e: key.e, n: key.n });
+		this.httpsEnabled = true;
+		this.logNotice(
+			`Zertifikat für ${names.join(', ')} von der Finn Root CA ausgestellt ` +
+				`(öffentlicher Schlüssel: ${formatPublicKey(key)})`
+		);
+		if (this.serverRunning) this.startTls();
+	}
+
+	public disableHttps(): void {
+		if (!this.httpsEnabled) return;
+		this.stopTls();
+		this.httpsEnabled = false;
+		this.serverKey = null;
+		this.certificate = null;
+		this.logNotice('HTTPS deaktiviert');
 	}
 
 	public stop(): void {
 		if (!this.releaseListener) return;
 		this.releaseListener();
 		this.releaseListener = undefined;
+		this.stopTls();
 		this.serverRunning = false;
 		// Verbindungen, die gerade eine Antwort senden, werden danach geschlossen
 		for (const state of [...this.connections.values()]) {
@@ -100,13 +202,35 @@ export class WebServerService implements WebServerState {
 		return {
 			serverRunning: this.serverRunning,
 			useVHosts: this.useVHosts,
-			vhosts: this.vhosts.map((vhost) => ({ ...vhost }))
+			vhosts: this.vhosts.map((vhost) => ({ ...vhost })),
+			httpsEnabled: this.httpsEnabled || undefined,
+			certificateNames: this.certificateNames.length > 0 ? [...this.certificateNames] : undefined,
+			serverKey: this.serverKey ? { ...this.serverKey } : undefined,
+			certificate: this.certificate
+				? {
+						...this.certificate,
+						names: [...this.certificate.names],
+						publicKey: { ...this.certificate.publicKey }
+					}
+				: undefined
 		};
 	}
 
 	public restore(data: Partial<ReturnType<WebServerService['toJSON']>>): void {
 		this.useVHosts = data.useVHosts ?? false;
 		this.vhosts = data.vhosts ?? [];
+		this.certificateNames = data.certificateNames ?? [];
+		if (data.httpsEnabled && this.certificateNames.length > 0) {
+			this.httpsEnabled = true;
+			this.serverKey = isRsaKey(data.serverKey) ? data.serverKey : generateRsaKey();
+			// Zertifikat übernehmen, solange es zur (gespeicherten) CA passt, sonst neu ausstellen
+			this.certificate =
+				isCertificate(data.certificate) &&
+				data.certificate.publicKey.n === this.serverKey.n &&
+				isIssuedByCA(data.certificate)
+					? data.certificate
+					: issueCertificate(this.certificateNames, { e: this.serverKey.e, n: this.serverKey.n });
+		}
 		if (!data.serverRunning) return;
 		try {
 			this.start();
@@ -118,6 +242,7 @@ export class WebServerService implements WebServerState {
 	public dispose(): void {
 		this.releaseListener?.();
 		this.releaseListener = undefined;
+		this.stopTls();
 		this.serverRunning = false;
 		for (const state of [...this.connections.values()]) this.removeConnection(state);
 	}
@@ -135,6 +260,10 @@ export class WebServerService implements WebServerState {
 		this.useVHosts = false;
 		this.vhosts = [];
 		this.log = [];
+		this.httpsEnabled = false;
+		this.certificateNames = [];
+		this.serverKey = null;
+		this.certificate = null;
 	}
 
 	/**
@@ -170,14 +299,15 @@ export class WebServerService implements WebServerState {
 
 	// ---------------------------------------------------------------------------
 
-	private acceptConnection(connection: TCPConnection): void {
+	private acceptConnection(connection: TCPConnection, secure: boolean): void {
 		const state: WebConnectionState = {
 			connection,
 			decoder: new TextDecoder(),
 			queue: [],
 			detachListeners: [],
 			responding: false,
-			closing: false
+			closing: false,
+			secure
 		};
 		this.connections.set(connection, state);
 		state.detachListeners.push(
@@ -222,10 +352,10 @@ export class WebServerService implements WebServerState {
 		const close =
 			connectionHeader === 'close' ||
 			(request.version === 'HTTP/1.0' && connectionHeader !== 'keep-alive');
-		this.respond(state, request, this.handleRequest(request), close);
+		this.respond(state, request, this.handleRequest(request, state.secure), close);
 	}
 
-	private handleRequest(request: HttpRequest): HttpResponse {
+	private handleRequest(request: HttpRequest, secure: boolean): HttpResponse {
 		if (request.version !== 'HTTP/1.0' && request.version !== 'HTTP/1.1') {
 			return this.errorResponse(505);
 		}
@@ -243,6 +373,14 @@ export class WebServerService implements WebServerState {
 			target = absolute[2] || '/';
 		}
 		if (!target.startsWith('/')) return this.errorResponse(400);
+
+		// HTTPS aktiv: Anfragen über HTTP werden auf https:// umgeleitet
+		if (this.httpsEnabled && !secure) {
+			const host =
+				normalizeHostname(hostFromTarget ?? request.headers['host'] ?? '') ||
+				this.certificateNames[0];
+			return this.redirectResponse(`https://${host}${target}`);
+		}
 
 		let path: string;
 		try {
@@ -280,6 +418,18 @@ export class WebServerService implements WebServerState {
 		const dot = name.lastIndexOf('.');
 		const extension = dot === -1 ? '' : name.slice(dot + 1).toLowerCase();
 		return CONTENT_TYPES[extension] ?? 'application/octet-stream';
+	}
+
+	private redirectResponse(location: string): HttpResponse {
+		return {
+			status: 301,
+			contentType: 'text/html; charset=utf-8',
+			body:
+				`<!DOCTYPE html>\n<html>\n<head><title>301 Moved Permanently</title></head>\n` +
+				`<body>\n<h1>Moved Permanently</h1>\n<p>Die Seite ist umgezogen nach <a href="${location}">${location}</a>.</p>\n` +
+				`<hr>\n<address>${SERVER_NAME}</address>\n</body>\n</html>\n`,
+			extraHeaders: { Location: location }
+		};
 	}
 
 	private errorResponse(status: number, extraHeaders?: Record<string, string>): HttpResponse {
@@ -367,7 +517,7 @@ export class WebServerService implements WebServerState {
 			value ? `"${value.replace(/"/g, '\\"')}"` : '"-"';
 		const host = request?.headers['host'];
 		const vhostPrefix = this.useVHosts
-			? `${host ? normalizeHostname(host) : '-'}:${WEB_SERVER_PORT} `
+			? `${host ? normalizeHostname(host) : '-'}:${state.secure ? TLS_PORT : WEB_SERVER_PORT} `
 			: '';
 		const line =
 			`${vhostPrefix}${state.connection.remoteIp} - - [${accessLogTime()}] ` +

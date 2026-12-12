@@ -2,6 +2,8 @@ import type { Host } from '$lib/engine/Host.svelte';
 import type { Router } from '$lib/engine/Router.svelte';
 import type { WindowData } from '$lib/engine/types';
 import { nodes } from '$lib/states/nodes.svelte';
+import { CA_WINDOW_ID } from '$lib/states/certificateAuthority.svelte';
+import { CA_NAME } from '$lib/engine/tls';
 
 /** IP-Adresse der beobachteten Schnittstelle eines Sniffer-Fensters. */
 export function sniffedIp(win: Pick<WindowData, 'nodeUuid' | 'sniffedNode'>): string | undefined {
@@ -21,6 +23,7 @@ export function windowTitle(
 		const node = nodes.find((n) => n.uuid === win.sniffedNode);
 		return `Datenaustausch: ${node?.name ?? ''} (${sniffedIp(win) ?? ''})`;
 	}
+	if (win.nodeUuid === CA_WINDOW_ID) return `Zertifizierungsstelle: ${CA_NAME}`;
 	const node = nodes.find((n) => n.uuid === win.nodeUuid);
 	if (!node) return 'Unknown Node';
 	if (node.type === 'notebook' || node.type === 'desktop') {

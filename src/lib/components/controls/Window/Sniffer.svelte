@@ -16,6 +16,18 @@
 	import { mailShortText } from '$lib/engine/mail';
 	import { observeSize } from './ownerWindow';
 	import { tick } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
+	import {
+		decryptRecordPayload,
+		deriveAesKey,
+		field,
+		FIELD,
+		parseTlsPayload,
+		recordNonce,
+		TLS_PORT,
+		tlsShortText,
+		toHex
+	} from '$lib/engine/tls';
 
 	let {
 		snifferView,
@@ -52,6 +64,210 @@
 
 	function isObject(value: unknown): value is Record<string, unknown> {
 		return typeof value === 'object' && value !== null;
+	}
+
+	// --- TLS: Entschlüsseln mit einem eingegebenen Schlüssel K (auf Knopfdruck) ------------------
+
+	type DecryptResult = { plaintext: Uint8Array; k: number } | { error: string };
+
+	let tlsKeys = $state<number[]>([]);
+	let keyInputOpen = $state(false);
+	let keyInput = $state('');
+	let keyError = $state('');
+	// Ergebnis pro TLS-Nutzdaten eines Segments (Schlüssel: das Uint8Array aus dem Mitschnitt)
+	const decrypted = new SvelteMap<Uint8Array, DecryptResult>();
+	// Bereits bearbeitete Segmente und abgeleitete AES-Schlüssel (nicht reaktiv)
+	let attempted = new WeakSet<Uint8Array>();
+	let aesKeys: Record<string, Promise<CryptoKey>> = {};
+	let decryptGeneration = 0;
+
+	function tcpOf(packet: capturedPackage): { ip: IPPacket; tcp: TCPSegment } | undefined {
+		if (packet.frame.header.type !== 'IP') return undefined;
+		const ip = packet.frame.payload as IPPacket;
+		if (ip.header.protocol !== 'TCP') return undefined;
+		return { ip, tcp: ip.payload as TCPSegment };
+	}
+
+	function isTlsSegment(tcp: TCPSegment): boolean {
+		return tcp.header.protocol === 'TLS' && tcp.payload.length > 0;
+	}
+
+	/** Gleiche Kennung für beide Richtungen einer TCP-Verbindung. */
+	function connectionId(ip: IPPacket, tcp: TCPSegment): string {
+		const a = `${ip.header.srcIp}:${tcp.header.srcPort}`;
+		const b = `${ip.header.dstIp}:${tcp.header.dstPort}`;
+		return a < b ? `${a}|${b}` : `${b}|${a}`;
+	}
+
+	let hasTls = $derived(
+		captureBuffer?.some((p) => {
+			const t = tcpOf(p);
+			return t !== undefined && isTlsSegment(t.tcp);
+		}) ?? false
+	);
+
+	function resetDecryption() {
+		decryptGeneration++;
+		decrypted.clear();
+		attempted = new WeakSet();
+		aesKeys = {};
+	}
+
+	function addKey(event: SubmitEvent) {
+		event.preventDefault();
+		const k = Number(keyInput.trim());
+		if (!Number.isInteger(k) || k < 1) {
+			keyError = 'Bitte eine ganze Zahl eingeben.';
+			return;
+		}
+		if (!tlsKeys.includes(k)) {
+			resetDecryption();
+			tlsKeys = [...tlsKeys, k];
+		}
+		keyInput = '';
+		keyError = '';
+		keyInputOpen = false;
+	}
+
+	function removeKey(k: number) {
+		resetDecryption();
+		tlsKeys = tlsKeys.filter((key) => key !== k);
+	}
+
+	async function tryDecrypt(
+		payload: Uint8Array,
+		recordPayload: Uint8Array,
+		nonce: Uint8Array<ArrayBuffer>,
+		keys: number[],
+		clientRandom: string,
+		serverRandom: string,
+		generation: number
+	) {
+		for (const k of keys) {
+			const cacheKey = `${k}|${clientRandom}|${serverRandom}`;
+			aesKeys[cacheKey] ??= deriveAesKey(k, clientRandom, serverRandom);
+			const key = await aesKeys[cacheKey];
+			try {
+				const plaintext = await decryptRecordPayload(key, recordPayload, nonce);
+				if (generation === decryptGeneration) decrypted.set(payload, { plaintext, k });
+				return;
+			} catch {
+				// falscher Schlüssel -> nächsten probieren
+			}
+		}
+		if (generation === decryptGeneration) {
+			decrypted.set(payload, {
+				error: 'Mit den eingegebenen Schlüsseln nicht zu entschlüsseln (falsches K?).'
+			});
+		}
+	}
+
+	// Neue (oder alle, nach einer Schlüsseländerung) Application-Data-Segmente entschlüsseln
+	$effect(() => {
+		const keys = tlsKeys;
+		const buffer = captureBuffer;
+		if (!buffer || keys.length === 0) return;
+		const generation = decryptGeneration;
+
+		// Zufallszahlen aus ClientHello/ServerHello je Verbindung (gehen in den AES-Schlüssel ein)
+		const randoms: Record<string, { client?: string; server?: string }> = {};
+		for (const packet of buffer) {
+			const t = tcpOf(packet);
+			if (!t || !isTlsSegment(t.tcp)) continue;
+			const id = connectionId(t.ip, t.tcp);
+			for (const record of parseTlsPayload(t.tcp.payload)) {
+				if (record.kind !== 'handshake') continue;
+				randoms[id] ??= {};
+				if (record.message.type === 'ClientHello') {
+					randoms[id].client = field(record.message, FIELD.clientRandom);
+				} else if (record.message.type === 'ServerHello') {
+					randoms[id].server = field(record.message, FIELD.serverRandom);
+				}
+			}
+		}
+
+		// Nachrichtenzähler je Verbindung und Richtung (Grundlage der Nonce). Wiederholte Segmente
+		// (gleiche Sequenznummer) zählen nur einmal.
+		const counters: Record<string, number[]> = {};
+		for (const packet of buffer) {
+			const t = tcpOf(packet);
+			if (!t || !isTlsSegment(t.tcp)) continue;
+			const appData = parseTlsPayload(t.tcp.payload).find((r) => r.kind === 'application-data');
+			if (!appData || appData.kind !== 'application-data') continue;
+			const fromClient = t.tcp.header.dstPort === TLS_PORT;
+			const seen = (counters[`${connectionId(t.ip, t.tcp)}|${fromClient}`] ??= []);
+			let counter = seen.indexOf(t.tcp.header.seqNum);
+			if (counter === -1) counter = seen.push(t.tcp.header.seqNum) - 1;
+			if (attempted.has(t.tcp.payload)) continue;
+			attempted.add(t.tcp.payload);
+			const random = randoms[connectionId(t.ip, t.tcp)];
+			if (!random?.client || !random.server) {
+				decrypted.set(t.tcp.payload, {
+					error: 'Der Handshake dieser Verbindung wurde nicht mitgeschnitten.'
+				});
+				continue;
+			}
+			void tryDecrypt(
+				t.tcp.payload,
+				appData.payload,
+				recordNonce(fromClient, counter),
+				keys,
+				random.client,
+				random.server,
+				generation
+			);
+		}
+	});
+
+	function plaintextOf(data: Uint8Array): Uint8Array | undefined {
+		const result = decrypted.get(data);
+		return result && 'plaintext' in result ? result.plaintext : undefined;
+	}
+
+	function hexPreview(bytes: Uint8Array, max = 64): string {
+		const hex = toHex(bytes.subarray(0, max)).replace(/(..)/g, '$1 ').trim();
+		return bytes.length > max ? `${hex} … (${bytes.length} Bytes)` : hex;
+	}
+
+	/** Detailzeilen der TLS-Schicht (ein Segment kann mehrere Nachrichten enthalten). */
+	function tlsDetailRows(data: Uint8Array): DetailSection['rows'] {
+		const rows: DetailSection['rows'] = [];
+		const add = (label: string, value: string | number, block = false) => {
+			rows.push({ label, value, block });
+		};
+		// Jede Nachricht beginnt mit einer Trennlinie (außer der ersten im Segment)
+		const message = (value: string) => {
+			const divider = rows.length > 0;
+			add('Nachricht', value);
+			rows[rows.length - 1].divider = divider;
+		};
+		for (const record of parseTlsPayload(data)) {
+			if (record.kind === 'handshake') {
+				message(record.message.type);
+				for (const [label, value] of record.message.fields) add(label, value);
+			} else if (record.kind === 'application-data') {
+				message('Application Data (AES-128-GCM)');
+				add('Länge', `${record.payload.length} Bytes`);
+				add('Geheimtext', hexPreview(record.payload), true);
+				if (tlsKeys.length > 0) {
+					const result = decrypted.get(data);
+					add(
+						'Entschlüsselung',
+						!result
+							? 'läuft …'
+							: 'plaintext' in result
+								? `erfolgreich mit K = ${result.k}`
+								: result.error
+					);
+				}
+			} else if (record.kind === 'alert') {
+				message('Alert');
+				add('Grund', record.reason);
+			} else {
+				add('Daten', `${record.length} Bytes`);
+			}
+		}
+		return rows;
 	}
 
 	let tableScroll = $state<HTMLDivElement | null>(null);
@@ -251,6 +467,11 @@
 						? 'Bestätigung & Verbindungsaufbau ('
 						: '') +
 					(tcpSegment.header.flags.FIN && tcpSegment.header.flags.ACK ? 'Verbindungsabbau (' : '') +
+					(tcpSegment.header.flags.RST
+						? tcpSegment.header.flags.ACK
+							? 'Verbindung abgelehnt ('
+							: 'Verbindung abgebrochen ('
+						: '') +
 					(tcpSegment.header.flags.ACK &&
 					!tcpSegment.header.flags.SYN &&
 					!tcpSegment.header.flags.FIN &&
@@ -274,6 +495,13 @@
 				layer = 'Anwendung';
 				protocolColor = 'Anwendung';
 				detail = new TextDecoder().decode(tcpSegment.payload);
+				if (protocol === 'TLS') {
+					protocolColor = 'TLS';
+					const plaintext = plaintextOf(tcpSegment.payload);
+					detail = plaintext
+						? `entschlüsselt: ${new TextDecoder().decode(plaintext).split('\n')[0].trim()}`
+						: tlsShortText(parseTlsPayload(tcpSegment.payload));
+				}
 			}
 		}
 
@@ -353,7 +581,7 @@
 	function TCPtoShortString(header: TCPSegment['header']): string {
 		const { SYN, ACK, FIN, RST } = header.flags;
 		const numbers = `Seq=${header.seqNum}, Ack=${header.ackNum}`;
-		if (RST) return `Verbindung abgebrochen (RST)`;
+		if (RST) return ACK ? `Verbindung abgelehnt (RST+ACK)` : `Verbindung abgebrochen (RST)`;
 		if (SYN && !ACK) return `Verbindungsaufbau (SYN)`;
 		if (SYN && ACK) return `Bestätigung & Verbindungsaufbau (ACK+SYN)`;
 		if (FIN) return `Verbindungsabbau (FIN)`;
@@ -527,6 +755,18 @@
 				};
 			}
 			case 'application': {
+				if (layer.protocol === 'TLS') {
+					// Entschlüsselt -> darin steckt die HTTP-Nachricht als eigene Schicht
+					const plaintext = plaintextOf(layer.data);
+					return {
+						title: 'TLS',
+						color: 'TLS',
+						inner: plaintext
+							? { kind: 'application', protocol: 'HTTP', data: plaintext }
+							: undefined,
+						text: plaintext ? undefined : tlsShortText(parseTlsPayload(layer.data))
+					};
+				}
 				const text = new TextDecoder().decode(layer.data);
 				return {
 					title: layer.protocol,
@@ -541,7 +781,7 @@
 
 	type DetailSection = {
 		title: string;
-		rows: { label: string; value: string | number; block?: boolean }[];
+		rows: { label: string; value: string | number; block?: boolean; divider?: boolean }[];
 	};
 
 	/** Detail-Abschnitt (Schicht + Felder) einer einzelnen Paketschicht. */
@@ -630,6 +870,9 @@
 				};
 			}
 			case 'application': {
+				if (layer.protocol === 'TLS') {
+					return { title: 'Verschlüsselung (TLS)', rows: tlsDetailRows(layer.data) };
+				}
 				if (layer.protocol === 'DNS') {
 					const text = JSON.parse(new TextDecoder().decode(layer.data));
 					let details = `${text.name} ${text.recordType} IN`;
@@ -841,6 +1084,7 @@
 
 	function onSnifferKeyDown(e: KeyboardEvent) {
 		if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+		if ((e.target as Element | null)?.closest?.('input, textarea')) return;
 		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 		if (navigableNumbers.length === 0) return;
 		e.preventDefault(); // sonst scrollt der Container zusätzlich
@@ -921,6 +1165,54 @@
 <!-- tabindex="-1": per Klick fokussierbar -> empfängt die Pfeiltasten (vorheriges/nächstes Paket) -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="sniffer background" bind:this={snifferEl} tabindex="-1" onkeydown={onSnifferKeyDown}>
+	{#if hasTls}
+		<!-- Verschlüsselter Verkehr: Schlüssel K nur auf Wunsch eingeben -->
+		<div class="tlsBar small">
+			<span class="tlsBadge">TLS</span>
+			{#if tlsKeys.length === 0 && !keyInputOpen}
+				<span class="text-muted">Verschlüsselte Verbindung mitgeschnitten.</span>
+			{/if}
+			{#each tlsKeys as k (k)}
+				<span class="keyChip">
+					K = {k}
+					<button type="button" aria-label="Schlüssel {k} entfernen" onclick={() => removeKey(k)}
+						>×</button
+					>
+				</span>
+			{/each}
+			{#if keyInputOpen}
+				<form class="d-flex flex-row align-items-center gap-1" onsubmit={addKey}>
+					<input
+						type="text"
+						inputmode="numeric"
+						class="form-control form-control-sm keyInput"
+						bind:value={keyInput}
+						placeholder="K"
+						aria-label="Schlüssel K"
+						autocomplete="off"
+						spellcheck="false"
+					/>
+					<button class="btn btn-sm btn-primary py-0" type="submit">Entschlüsseln</button>
+					<button
+						class="btn btn-sm btn-outline-secondary py-0"
+						type="button"
+						onclick={() => {
+							keyInputOpen = false;
+							keyError = '';
+						}}>Abbrechen</button
+					>
+				</form>
+				{#if keyError}<span class="text-danger">{keyError}</span>{/if}
+			{:else}
+				<button
+					type="button"
+					class="btn btn-sm btn-outline-secondary py-0"
+					onclick={() => (keyInputOpen = true)}
+					>{tlsKeys.length > 0 ? 'Weiteren Schlüssel …' : 'Entschlüsseln …'}</button
+				>
+			{/if}
+		</div>
+	{/if}
 	{#if snifferView === 'sequence'}
 		<!-- Kopfzeile und SVG liegen im selben Scroll-Container -> scrollen gemeinsam nach rechts.
 		     tableScroll/onTableScroll wiederverwendet: automatisch mitscrollen nur, wenn man unten ist. -->
@@ -1079,7 +1371,10 @@
 				<div class="details-grid">
 					{#each packetDetails(selectedPacket.frame) as section (section.title)}
 						<div class="section-title">{section.title}:</div>
-						{#each section.rows as row (row.label)}
+						{#each section.rows as row, i (i)}
+							{#if row.divider}
+								<div class="row-divider"></div>
+							{/if}
 							<div class="row-label">{row.label}:</div>
 							{#if row.block}
 								<pre class="p-payload row-value">{row.value}</pre>
@@ -1185,6 +1480,51 @@
 		height: 100%;
 	}
 
+	.tlsBar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.25rem 0.5rem;
+		border-bottom: 1px solid #45475a;
+		flex-shrink: 0;
+	}
+
+	.tlsBadge {
+		background-color: #00838f;
+		color: white;
+		border-radius: 0.25rem;
+		padding: 0 0.35rem;
+		font-weight: bold;
+	}
+
+	.keyChip {
+		border: 1px solid #00838f;
+		border-radius: 1rem;
+		padding: 0 0.2rem 0 0.5rem;
+	}
+
+	.keyChip button {
+		border: none;
+		background: transparent;
+		color: rgb(255, 54, 54);
+		padding: 0 0.25rem;
+		border-radius: 50%;
+		height: 1.2rem;
+		width: 1.2rem;
+		line-height: 1.2rem;
+	}
+
+	.keyChip button:hover {
+		color: rgb(255, 255, 255);
+		background-color: rgb(255, 54, 54);
+	}
+
+	.keyInput {
+		width: 4.5rem;
+		padding-block: 0;
+	}
+
 	.table-scroll {
 		flex: 1;
 		min-height: 0;
@@ -1223,6 +1563,12 @@
 	.row-label {
 		grid-column: 1;
 		padding-left: 1rem;
+	}
+
+	.row-divider {
+		grid-column: 1 / -1;
+		margin: 0.2rem 0 0.2rem 1rem;
+		border-top: 1px dashed #6c7086;
 	}
 
 	.row-value {

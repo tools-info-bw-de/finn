@@ -24,6 +24,9 @@ export interface TCPConnection {
 
 export type TCPConnectionListener = (connection: TCPConnection) => void;
 
+/** Die Gegenseite hat den Verbindungsaufbau mit RST abgelehnt (auf dem Port läuft kein Dienst). */
+export class ConnectionRefusedError extends Error {}
+
 /** Anwendungsprotokoll, mit dem Segmente mit Nutzdaten gekennzeichnet werden (z. B. für den Sniffer). */
 export type ApplicationProtocol = NonNullable<TCPSegment['header']['protocol']>;
 
@@ -143,16 +146,19 @@ export class TCPService implements ProtocolHandler {
 
 		const localIp = this.networkLayer.config.ipAddress;
 		const key = this.connectionKey(localIp, segment.header.dstPort, srcIp, segment.header.srcPort);
-		let state = this.connections.get(key);
+		const state = this.connections.get(key);
 
 		if (!state) {
 			if (segment.header.flags.SYN && !segment.header.flags.ACK) {
 				const portListener = this.listeners.get(segment.header.dstPort);
 				if (portListener) {
-					state = this.acceptSyn(segment, srcIp, portListener);
-					SimulationEventBus.getInstance().emitDelivered(segment.header.timeoutUuid);
-					return;
+					this.acceptSyn(segment, srcIp, portListener);
+				} else {
+					// Kein Dienst auf dem Port: Das Betriebssystem lehnt mit RST ab
+					this.sendReset(segment, srcIp);
 				}
+				SimulationEventBus.getInstance().emitDelivered(segment.header.timeoutUuid);
+				return;
 			}
 			if (segment.header.timeoutUuid) {
 				SimulationEventBus.getInstance().reportDiagnostic(
@@ -166,6 +172,22 @@ export class TCPService implements ProtocolHandler {
 		}
 
 		SimulationEventBus.getInstance().emitDelivered(segment.header.timeoutUuid);
+
+		if (segment.header.flags.RST) {
+			if (state.phase === 'syn-sent') {
+				// Nur ein RST, das genau unser SYN bestätigt, gilt als Ablehnung
+				if (!segment.header.flags.ACK || segment.header.ackNum !== state.sendSequence) return;
+				this.failConnection(
+					state,
+					new ConnectionRefusedError(
+						`Verbindung abgelehnt: Auf ${state.remoteIp} läuft kein Dienst auf Port ${state.remotePort}.`
+					)
+				);
+			} else {
+				this.failConnection(state, new Error('TCP-Verbindung wurde zurückgesetzt.'));
+			}
+			return;
+		}
 
 		if (state.phase === 'syn-sent') {
 			this.receiveSynAck(state, segment);
@@ -187,11 +209,6 @@ export class TCPService implements ProtocolHandler {
 			state.acceptCallback?.(state.handle);
 		}
 		if (state.phase === 'closed') return;
-
-		if (segment.header.flags.RST) {
-			this.failConnection(state, new Error('TCP-Verbindung wurde zurückgesetzt.'));
-			return;
-		}
 		if (
 			segment.header.flags.SYN &&
 			segment.header.flags.ACK &&
@@ -404,6 +421,25 @@ export class TCPService implements ProtocolHandler {
 			},
 			onError
 		);
+	}
+
+	/**
+	 * RST+ACK als Antwort auf ein SYN an einen Port ohne Dienst (wie echtes TCP, RFC 793).
+	 * Einmalig und ohne Wiederholung – geht es verloren, läuft beim Absender der Timeout ab.
+	 */
+	private sendReset(syn: TCPSegment, remoteIp: string): void {
+		const reset: TCPSegment = {
+			header: {
+				srcPort: syn.header.dstPort,
+				dstPort: syn.header.srcPort,
+				seqNum: 0,
+				ackNum: this.advanceSequence(syn.header.seqNum, 1),
+				timeoutUuid: crypto.randomUUID(),
+				flags: { SYN: false, ACK: true, FIN: false, RST: true }
+			},
+			payload: new Uint8Array()
+		};
+		this.networkLayer.send(reset, remoteIp, 'TCP');
 	}
 
 	private sendAcknowledgement(state: ConnectionState): void {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Inhalt eines Fensters (Sniffer, Host-Desktop oder Switch-Tabelle). */
+	/** Inhalt eines Fensters (Sniffer, Host-Desktop, Switch-Tabelle oder Zertifizierungsstelle). */
 	import { nodes } from '$lib/states/nodes.svelte';
 	import type { SwitchWifi } from '$lib/engine/SwitchWifi.svelte';
 	import type { Host } from '$lib/engine/Host.svelte';
@@ -7,6 +7,8 @@
 	import SwitchSAT from './SwitchSAT.svelte';
 	import Sniffer from './Sniffer.svelte';
 	import HostContent from './HostContent.svelte';
+	import CertificateAuthority from './CertificateAuthority.svelte';
+	import { CA_WINDOW_ID } from '$lib/states/certificateAuthority.svelte';
 
 	let {
 		nodeUuid,
@@ -23,7 +25,9 @@
 	let node = $derived(nodes.find((n) => n.uuid === nodeUuid));
 </script>
 
-{#if isSniffer}
+{#if nodeUuid === CA_WINDOW_ID}
+	<CertificateAuthority />
+{:else if isSniffer}
 	<Sniffer {snifferView} nodeUuid={sniffedNode!} linkLayerUuid={nodeUuid} />
 {:else if node?.type === 'notebook' || node?.type === 'desktop'}
 	<HostContent host={node as Host} />

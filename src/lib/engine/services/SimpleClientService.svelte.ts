@@ -2,6 +2,7 @@ import type { SimpleClientState } from '../types';
 import { isValidIPv4 } from '../helpers';
 import type { DNSService } from './DNSService.svelte';
 import type { TCPConnection, TCPService } from './TCPService';
+import { tlsRecordsAsText } from '../tls';
 
 export type SimpleClientLogEntry = {
 	type: 'connected' | 'disconnected' | 'sent' | 'received' | 'error';
@@ -79,7 +80,11 @@ export class SimpleClientService implements SimpleClientState {
 			this.detachConnectionListeners = [
 				connection.onData((payload) => {
 					if (this.activeConnection === connection)
-						this.addLog('received', new TextDecoder().decode(payload));
+						this.addLog(
+							'received',
+							// TLS-Datensätze (z. B. ein Alert vom HTTPS-Server) ohne binären Kopf anzeigen
+							tlsRecordsAsText(payload) ?? new TextDecoder().decode(payload)
+						);
 				}),
 				connection.onClose(() =>
 					this.finishConnection(connection, 'disconnected', 'Verbindung geschlossen.')

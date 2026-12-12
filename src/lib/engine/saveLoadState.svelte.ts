@@ -9,6 +9,11 @@ import { pan, zoom } from '$lib/states/canvas.svelte';
 import { hosts } from '$lib/states/hosts.svelte';
 import { editNode, nodes, nodeSpawn, nodeToSniff, windows } from '$lib/states/nodes.svelte';
 import { settings } from '$lib/states/settings.svelte';
+import {
+	certificateAuthority,
+	resetCertificateAuthority,
+	restoreCertificateAuthority
+} from '$lib/states/certificateAuthority.svelte';
 import { Cable } from './Cable.svelte';
 import type { DataLinkLayer } from './DataLinkLayer.svelte';
 import { Host } from './Host.svelte';
@@ -153,7 +158,9 @@ export function saveState(): string {
 		},
 		nodes: nodesStates,
 		nodeSpawn: { x: nodeSpawn.x, y: nodeSpawn.y },
-		cables: cablesStates
+		cables: cablesStates,
+		// Schlüsselpaar der Zertifizierungsstelle (nur, wenn HTTPS schon einmal genutzt wurde)
+		ca: certificateAuthority.key ? { ...certificateAuthority.key } : undefined
 	};
 
 	return JSON.stringify(state);
@@ -178,6 +185,9 @@ export function loadState(stateString: string, keepView = false): void {
 			pan.y = state.canvas.pan.y;
 			zoom.value = state.canvas.zoom;
 		}
+
+		// Zertifizierungsstelle vor den Knoten: Webserver prüfen beim Laden ihre Zertifikate
+		restoreCertificateAuthority(state.ca);
 
 		// Nodes
 		for (const nodeData of state.nodes) {
@@ -278,6 +288,8 @@ export function resetProject(keepView = false) {
 
 		nodeToSniff.nodeUuid = '';
 		nodeToSniff.dataLinkLayerUuid = '';
+
+		resetCertificateAuthority();
 	}
 
 	editNode.uuid = '';

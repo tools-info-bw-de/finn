@@ -4,6 +4,7 @@ import { bytesToBase64, FileSystem, type FileContent } from './FileSystem.svelte
 // Reine HTTP-Hilfsfunktionen (ohne Svelte-Reaktivität) für den simulierten Web-Server
 
 export const WEB_SERVER_PORT = 80;
+export const HTTPS_PORT = 443;
 export const WEB_ROOT = '/var/www';
 export const DEFAULT_DOCUMENT_ROOT = `${WEB_ROOT}/html`;
 export const DIRECTORY_INDEX = 'index.html';
@@ -28,6 +29,7 @@ export type HttpResponse = {
 
 export const STATUS_TEXT: Record<number, string> = {
 	200: 'OK',
+	301: 'Moved Permanently',
 	400: 'Bad Request',
 	403: 'Forbidden',
 	404: 'Not Found',
@@ -169,7 +171,7 @@ export type HttpClientResponse = {
 
 /**
  * Wandelt die Eingabe im URL-Feld in eine URL um. Ohne Schema wird "http://" ergänzt.
- * Unterstützt wird nur HTTP auf Port 80.
+ * Unterstützt werden http:// (Port 80) und https:// (Port 443).
  */
 export function parseBrowserUrl(input: string, base?: string): URL {
 	const value = input.trim();
@@ -182,18 +184,19 @@ export function parseBrowserUrl(input: string, base?: string): URL {
 	} catch {
 		throw new BrowserError('400', 'Ungültige URL', value);
 	}
-	if (url.protocol !== 'http:') {
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
 		throw new BrowserError(
 			'connection',
 			`Protokoll "${url.protocol}" nicht unterstützt`,
-			'Nur http:// wird unterstützt.'
+			'Nur http:// und https:// werden unterstützt.'
 		);
 	}
-	if (url.port !== '' && url.port !== String(WEB_SERVER_PORT)) {
+	// Standard-Ports: 80 für HTTP, 443 für HTTPS (URL lässt den Standard-Port bereits weg)
+	if (url.port !== '') {
 		throw new BrowserError(
 			'connection',
 			'Nicht unterstützt',
-			`Nur Port ${WEB_SERVER_PORT} wird unterstützt.`
+			`Nur die Standard-Ports (${WEB_SERVER_PORT} für http, ${HTTPS_PORT} für https) werden unterstützt.`
 		);
 	}
 	if (url.hostname === '') throw new BrowserError('400', 'Ungültige URL', value);

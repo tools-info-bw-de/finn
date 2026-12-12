@@ -38,7 +38,9 @@
 							? '#57c56980'
 							: '#c5575780'}
 					style:border-color={settings.mode === 'edit' ? '' : appRunning ? '#57c589' : '#c55787'}
-					>{relevantApps.get(app.type)}</span
+					>{app.type === 'web-server' && host.webServer.httpsEnabled
+						? 'HTTPS'
+						: relevantApps.get(app.type)}</span
 				>
 			</div>
 		{/if}

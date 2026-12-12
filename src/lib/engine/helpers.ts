@@ -101,6 +101,8 @@ export function getColorForProtocol(protocol: string | undefined): string {
 			return '#2323ff';
 		case 'Anwendung':
 			return '#006400'; // dunkelgrün
+		case 'TLS':
+			return '#00838f'; // petrol: verschlüsselte Anwendungsdaten
 		default:
 			return '#89b4fa'; // Default color for unknown protocols
 	}

@@ -13,7 +13,10 @@ import {
 import { isValidIPv4 } from '../helpers';
 import type { WebBrowserState } from '../types';
 import type { DNSService } from './DNSService.svelte';
-import type { TCPConnection, TCPService } from './TCPService';
+import { ConnectionRefusedError, type TCPConnection, type TCPService } from './TCPService';
+import { certificateData, TLS_PORT, type Certificate } from '../tls';
+import { clientHandshake, TlsCertificateError, type TlsClientSession } from './TlsConnection';
+import { caPublicKey } from '$lib/states/certificateAuthority.svelte';
 
 const MAX_REDIRECTS = 5;
 
@@ -28,7 +31,7 @@ export type BrowserResource = {
 	content?: string;
 };
 
-export type BrowserErrorType = 'connection' | 'dns' | '404' | '403' | '405' | '400';
+export type BrowserErrorType = 'connection' | 'dns' | '404' | '403' | '405' | '400' | 'tls';
 
 type PooledConnection = {
 	connection: TCPConnection;
@@ -36,7 +39,12 @@ type PooledConnection = {
 	// Bisher empfangene Bytes der aktuellen Antwort
 	received: Uint8Array<ArrayBuffer>;
 	// Wartende Anfrage (es läuft immer höchstens eine Anfrage pro Verbindung)
-	pending?: { resolve: (bytes: Uint8Array) => void; reject: (error: Error) => void };
+	pending?: {
+		resolve: (bytes: Uint8Array) => void;
+		reject: (error: Error) => void;
+		// Bisher empfangene Bytes, solange die Antwort noch unvollständig ist
+		progress?: (bytes: Uint8Array) => void;
+	};
 	closed: boolean;
 };
 
@@ -77,6 +85,10 @@ const PAGE_RUNTIME = `(function () {
 	});
 })();`;
 
+function certificateFingerprint(certificate: Certificate): string {
+	return `${certificateData(certificate)}\n${certificate.signature}`;
+}
+
 function escapeHtml(value: string): string {
 	return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -92,6 +104,20 @@ export class WebBrowserService implements WebBrowserState {
 	public error = $state<BrowserPageError | null>(null);
 	// Datei, die gerade angefragt wird (für die Statusleiste)
 	public currentRequest = $state<string | null>(null);
+	// Vertrauensspeicher dieses Geräts: vertraut es der Finn Root CA?
+	public trustRootCA = $state(true);
+	// TLS-Verbindungen des aktuellen Seitenaufrufs (Hostname -> Sitzung), für das Schloss-Symbol
+	public tlsSessions = $state<Record<string, TlsClientSession>>({});
+	// Zertifikatswarnung der aktuellen Seite (Warnseite mit "Trotzdem fortfahren")
+	public tlsWarning = $state<{
+		url: string;
+		hostname: string;
+		problems: string[];
+		certificate: Certificate;
+	} | null>(null);
+	// Bestätigte Zertifikatswarnungen: Hostname -> Zertifikat (gilt, bis die App geschlossen wird).
+	// Legt der Server ein anderes Zertifikat vor, wird wieder gewarnt.
+	private acceptedRisk: Record<string, string> = {};
 
 	private navigation = 0;
 	// DNS-Cache für den aktuellen Ladevorgang: jeder Hostname wird nur einmal aufgelöst
@@ -114,6 +140,8 @@ export class WebBrowserService implements WebBrowserState {
 		this.document = null;
 		this.resources = [];
 		this.pageUrl = null;
+		this.tlsSessions = {};
+		this.tlsWarning = null;
 
 		try {
 			const url = parseBrowserUrl(input, base);
@@ -161,16 +189,28 @@ export class WebBrowserService implements WebBrowserState {
 		this.resources = [];
 		this.pageUrl = null;
 		this.error = null;
+		this.tlsSessions = {};
+		this.tlsWarning = null;
+		this.acceptedRisk = {};
 		this.closeConnections();
+	}
+
+	/** Zertifikatswarnung bestätigt: Seite erneut laden und dem Server diesmal trotzdem vertrauen. */
+	public acceptRiskAndContinue(): void {
+		const warning = this.tlsWarning;
+		if (!warning) return;
+		this.acceptedRisk[warning.hostname] = certificateFingerprint(warning.certificate);
+		void this.navigate(warning.url);
 	}
 
 	/** Gespeicherter Zustand (wird von JSON.stringify automatisch verwendet). */
 	public toJSON() {
-		return { url: this.url };
+		return { url: this.url, trustRootCA: this.trustRootCA ? undefined : false };
 	}
 
 	public restore(data: Partial<ReturnType<WebBrowserService['toJSON']>>): void {
 		this.url = data.url ?? '';
+		this.trustRootCA = data.trustRootCA ?? true;
 	}
 
 	public dispose(): void {
@@ -197,8 +237,15 @@ export class WebBrowserService implements WebBrowserState {
 		}
 	}
 
-	/** Eine einzelne GET-Anfrage: DNS-Auflösung, TCP-Verbindung auf Port 80, Antwort bis zum Verbindungsende. */
-	private async get(url: URL, navigation: number): Promise<HttpClientResponse> {
+	/**
+	 * Eine einzelne GET-Anfrage: DNS-Auflösung, Verbindung (Port 80 bzw. 443 mit TLS), Antwort.
+	 * @param onPartial erhält die noch unvollständige Antwort nach jedem angekommenen Teil
+	 */
+	private async get(
+		url: URL,
+		navigation: number,
+		onPartial?: (partial: HttpClientResponse) => void
+	): Promise<HttpClientResponse> {
 		this.currentRequest = url.href;
 
 		let ip: string;
@@ -215,9 +262,18 @@ export class WebBrowserService implements WebBrowserState {
 		if (navigation !== this.navigation)
 			throw new BrowserError('connection', 'Abgebrochen', url.href);
 
-		const pooled = await this.connectionFor(url.hostname, ip);
+		const pooled = await this.connectionFor(url, ip);
 		const bytes = await new Promise<Uint8Array>((resolve, reject) => {
 			pooled.pending = { resolve, reject };
+			if (onPartial) {
+				pooled.pending.progress = (received) => {
+					try {
+						onPartial(parseHttpResponse(received));
+					} catch {
+						// Kopfzeilen noch nicht vollständig
+					}
+				};
+			}
 			try {
 				pooled.connection.send(buildGetRequest(url), undefined, reject);
 			} catch (error) {
@@ -308,7 +364,17 @@ export class WebBrowserService implements WebBrowserState {
 			if (navigation !== this.navigation) return;
 			resource.status = 'loading';
 			try {
-				const response = await this.get(parseBrowserUrl(resource.url), navigation);
+				// Bilder schon während der Übertragung anzeigen, soweit die Daten angekommen sind
+				const showPartial = (partial: HttpClientResponse) => {
+					if (navigation !== this.navigation || partial.status !== 200) return;
+					if (!mimeType(partial).startsWith('image/') || partial.body.length === 0) return;
+					resource.content = toDataUri(partial);
+				};
+				const response = await this.get(
+					parseBrowserUrl(resource.url),
+					navigation,
+					resource.kind === 'image' ? showPartial : undefined
+				);
 				if (navigation !== this.navigation) return;
 				if (response.status !== 200) {
 					resource.status = 'error';
@@ -328,25 +394,38 @@ export class WebBrowserService implements WebBrowserState {
 	 * Liefert die offene Verbindung zu einem Host oder baut eine neue auf. Alle Anfragen eines
 	 * Seitenaufrufs an denselben Host laufen nacheinander über diese eine (persistente) Verbindung.
 	 */
-	private async connectionFor(hostname: string, ip: string): Promise<PooledConnection> {
-		let pooled = this.pool[hostname];
+	private async connectionFor(url: URL, ip: string): Promise<PooledConnection> {
+		const poolKey = `${url.protocol}//${url.hostname}`;
+		let pooled = this.pool[poolKey];
 		if (!pooled || pooled.closed) {
-			pooled = this.openConnection(hostname, ip);
-			this.pool[hostname] = pooled;
+			pooled = this.openConnection(poolKey, url, ip);
+			this.pool[poolKey] = pooled;
 		}
 		try {
 			await pooled.established;
 		} catch (error) {
+			if (error instanceof TlsCertificateError) {
+				this.tlsSessions[url.hostname] = error.session;
+				this.tlsWarning = {
+					url: url.href,
+					hostname: url.hostname,
+					problems: error.problems,
+					certificate: error.session.certificate
+				};
+				throw new BrowserError('tls', 'Diese Verbindung ist nicht sicher', error.message);
+			}
 			throw new BrowserError(
 				'connection',
-				'Verbindung fehlgeschlagen',
+				error instanceof ConnectionRefusedError
+					? 'Verbindung abgelehnt'
+					: 'Verbindung fehlgeschlagen',
 				error instanceof Error ? error.message : String(error)
 			);
 		}
 		return pooled;
 	}
 
-	private openConnection(hostname: string, ip: string): PooledConnection {
+	private openConnection(poolKey: string, url: URL, ip: string): PooledConnection {
 		let markEstablished!: () => void;
 		let failEstablishing!: (error: Error) => void;
 		const established = new Promise<void>((resolve, reject) => {
@@ -365,7 +444,7 @@ export class WebBrowserService implements WebBrowserState {
 		const drop = (error?: Error) => {
 			if (pooled.closed) return;
 			pooled.closed = true;
-			if (this.pool[hostname] === pooled) delete this.pool[hostname];
+			if (this.pool[poolKey] === pooled) delete this.pool[poolKey];
 			failEstablishing(error ?? new Error('Verbindung wurde geschlossen.'));
 			const pending = pooled.pending;
 			pooled.pending = undefined;
@@ -374,26 +453,68 @@ export class WebBrowserService implements WebBrowserState {
 			else pending?.reject(error ?? new Error('Verbindung wurde vom Server geschlossen.'));
 		};
 
-		try {
-			pooled.connection = this.tcp.connect(ip, WEB_SERVER_PORT, markEstablished, drop, 'HTTP');
-		} catch (error) {
-			drop(error instanceof Error ? error : new Error(String(error)));
-			return pooled;
-		}
-		pooled.connection.onData((payload) => {
+		const receive = (payload: Uint8Array) => {
 			const combined = new Uint8Array(pooled.received.length + payload.length);
 			combined.set(pooled.received, 0);
 			combined.set(payload, pooled.received.length);
 			pooled.received = combined;
-			if (!pooled.pending || !isResponseComplete(pooled.received)) return;
+			if (!pooled.pending) return;
+			if (!isResponseComplete(pooled.received)) {
+				pooled.pending.progress?.(pooled.received);
+				return;
+			}
 			const pending = pooled.pending;
 			const response = pooled.received;
 			pooled.pending = undefined;
 			pooled.received = new Uint8Array(0);
 			pending.resolve(response);
-		});
-		pooled.connection.onClose(() => drop());
-		pooled.connection.onError(drop);
+		};
+
+		// Empfang der Antwort über die (ggf. verschlüsselte) Verbindung
+		const attach = (connection: TCPConnection) => {
+			pooled.connection = connection;
+			connection.onData((payload) => receive(payload));
+			connection.onClose(() => drop());
+			connection.onError(drop);
+		};
+
+		try {
+			if (url.protocol === 'https:') {
+				// Erst TCP-Verbindung zu Port 443, dann TLS-Handshake; danach läuft HTTP verschlüsselt
+				pooled.connection = this.tcp.connect(
+					ip,
+					TLS_PORT,
+					(tcpConnection) => {
+						clientHandshake(tcpConnection, {
+							serverName: url.hostname,
+							caKey: caPublicKey(),
+							trustCA: this.trustRootCA,
+							acceptCertificate: (certificate) =>
+								this.acceptedRisk[url.hostname] === certificateFingerprint(certificate)
+						}).then(
+							({ channel, session }) => {
+								if (pooled.closed) {
+									channel.close();
+									return;
+								}
+								this.tlsSessions[url.hostname] = session;
+								attach(channel);
+								markEstablished();
+							},
+							(error: unknown) => drop(error instanceof Error ? error : new Error(String(error)))
+						);
+					},
+					drop,
+					'TLS'
+				);
+			} else {
+				attach(this.tcp.connect(ip, WEB_SERVER_PORT, markEstablished, drop, 'HTTP'));
+			}
+		} catch (error) {
+			drop(error instanceof Error ? error : new Error(String(error)));
+			return pooled;
+		}
+
 		return pooled;
 	}
 

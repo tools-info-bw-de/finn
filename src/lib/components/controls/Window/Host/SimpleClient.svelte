@@ -162,7 +162,7 @@
 	<div class="logArea flex-fill d-flex flex-column mt-2">
 		<div {@attach autoScrollLog} class="logContent flex-fill overflow-auto">
 			{#each session.log as entry, index (index)}
-				<div class="logEntry d-flex flex-row align-items-center gap-2">
+				<div class="logEntry d-flex flex-row align-items-start gap-2">
 					<span class="logType">
 						{#if entry.type === 'connected'}
 							<img src={linkImg} alt="Verbunden" width="16" height="16" />
@@ -196,6 +196,10 @@
 </div>
 
 <style>
+	.logMessage {
+		word-break: break-word;
+	}
+
 	.nowrap {
 		white-space: nowrap;
 	}
@@ -204,6 +208,7 @@
 		font-size: 0.85rem;
 		padding: 0.25rem 0.5rem;
 		border-bottom: 1px solid #45475a;
+		justify-content: start;
 	}
 
 	.background {
@@ -222,6 +227,7 @@
 		min-height: 0;
 		flex: 1 1 0;
 		overflow-y: auto;
+		user-select: text;
 	}
 
 	.form-floating > input {

@@ -26,6 +26,8 @@
 	import { pan, zoom } from '$lib/states/canvas.svelte';
 	import ServersOnHost from './ServersOnHost.svelte';
 	import { closeAllPopouts, focusPopout, popOut } from './Window/popout';
+	import { CA_WINDOW_ID } from '$lib/states/certificateAuthority.svelte';
+	import { CA_NAME } from '$lib/engine/tls';
 	import PacketNotices from './PacketNotices.svelte';
 	import NodeSettings from './NodeSettings.svelte';
 	import { CanvasTouch } from './canvasTouch';
@@ -36,7 +38,9 @@
 			return [];
 		} else {
 			// Herausgelöste Fenster laufen in einem eigenen Browserfenster
-			return windows.filter((w) => w.open && !w.poppedOut);
+			return windows.filter(
+				(w) => w.open && !w.poppedOut && (w.nodeUuid !== CA_WINDOW_ID || httpsInUse)
+			);
 		}
 	});
 
@@ -46,6 +50,29 @@
 			closeAllPopouts();
 		}
 	});
+
+	// Sobald ein Webserver HTTPS nutzt, erscheint oben links die Zertifizierungsstelle
+	let httpsInUse = $derived(
+		nodes.some((n) => n instanceof Host && n.webServer.httpsEnabled && n.webServer.certificate)
+	);
+
+	function openCertificateAuthority() {
+		if (windows.some((w) => w.nodeUuid === CA_WINDOW_ID)) {
+			focusWindow(CA_WINDOW_ID);
+			return;
+		}
+		windows.push({
+			nodeUuid: CA_WINDOW_ID,
+			isSniffer: false,
+			snifferView: 'sequence',
+			x: 120 + jitter(40),
+			y: 90 + jitter(40),
+			width: 520,
+			height: 460,
+			open: true,
+			zIndex: ++windowsMaxZIndex
+		});
+	}
 
 	let windowsMaxZIndex = $state(100);
 	// Knoten des fokussierten Fensters (bei Sniffern der gesniffte Knoten), null = keins
@@ -200,7 +227,11 @@
 	function handleViewportPointerDown(e: PointerEvent) {
 		if (e.pointerType === 'touch' && (!canvasTouch.has(e.pointerId) || canvasTouch.pinched)) return;
 		// Sicherheits-Check: Falls e.stopPropagation am Knoten/UI-Overlay fehlschlägt
-		if ((e.target as HTMLElement).closest('.network-node, .list-group, .window, .toast, .popover'))
+		if (
+			(e.target as HTMLElement).closest(
+				'.network-node, .list-group, .window, .toast, .popover, .ca-button'
+			)
+		)
 			return;
 
 		isPanning = true;
@@ -830,6 +861,30 @@
 		>{Math.round(zoom.value * 100)}%</button
 	>
 
+	{#if httpsInUse && settings.mode === 'play'}
+		<!-- Kein Knoten: Die CA ist nicht ans Netz angeschlossen, man kann sie nur ansehen -->
+		<button
+			class="ca-button"
+			transition:fade={{ duration: 150 }}
+			title="Zertifizierungsstelle anzeigen"
+			onclick={openCertificateAuthority}
+		>
+			<svg
+				viewBox="0 0 24 24"
+				aria-hidden="true"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" />
+				<polyline points="8.5 12 11 14.5 15.5 9.5" />
+			</svg>
+			{CA_NAME}
+		</button>
+	{/if}
+
 	<div
 		class="world"
 		style="transform: translate({pan.x}px, {pan.y}px) scale({zoom.value}); "
@@ -1115,6 +1170,40 @@
 
 	.viewport.panning {
 		cursor: grabbing;
+	}
+
+	.ca-button {
+		position: absolute;
+		top: 16px;
+		left: 16px;
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		background: #313244;
+		color: #cdd6f4;
+		padding: 6px 12px;
+		border-radius: 6px;
+		font-size: 12px;
+		font-weight: bold;
+		border: 1px solid #00838f;
+	}
+
+	:global([data-bs-theme='light']) .ca-button {
+		background: #e4e4e4;
+		color: #353535;
+		border-color: #00838f;
+	}
+
+	.ca-button:hover {
+		background: #00838f65;
+		backdrop-filter: blur(5px);
+	}
+
+	.ca-button svg {
+		width: 16px;
+		height: 16px;
+		color: #4fc3c9;
 	}
 
 	.zoom-indicator {

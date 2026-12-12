@@ -10,7 +10,7 @@
 	onMount(startAutosave);
 </script>
 
-<div class="page-layout d-flex flex-column vh-100 vw-100">
+<div class="page-layout d-flex flex-column vw-100">
 	<Navbar />
 
 	<div class="workspace d-flex flex-row flex-fill">
@@ -24,6 +24,10 @@
 <style>
 	.page-layout {
 		overflow: hidden;
+		/* dvh: tatsächlich sichtbare Höhe. 100vh ist auf iPad/iPhone größer (ohne eingeblendete
+		   Adress-/Werkzeugleisten), unten läge dann ein Teil der Seite außerhalb des Bildschirms. */
+		height: 100vh;
+		height: 100dvh;
 	}
 
 	.workspace {

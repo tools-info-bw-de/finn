@@ -124,7 +124,15 @@
 <div class="background flex-fill d-flex flex-column">
 	{#if !client.account || client.editingAccount}
 		<!-- Konto einrichten -->
-		<form class="accountForm p-3 d-flex flex-column gap-2" onsubmit={saveAccount}>
+		<form
+			class="accountForm p-3 d-flex flex-column gap-2"
+			autocomplete="off"
+			data-1p-ignore
+			data-lpignore="true"
+			data-bwignore
+			data-form-type="other"
+			onsubmit={saveAccount}
+		>
 			<div class="fw-bold">{client.account ? 'Konto bearbeiten' : 'E-Mail-Konto einrichten'}</div>
 			<div class="formGrid">
 				<label for="{host.uuid}-mailName">Ihr Name</label>
@@ -132,39 +140,55 @@
 					id="{host.uuid}-mailName"
 					bind:value={client.accountForm.name}
 					class="form-control form-control-sm"
-					type="text"
+					type="search"
 					placeholder="Anna Muster"
 					autocomplete="off"
+					data-1p-ignore
+					data-lpignore="true"
+					data-bwignore
+					data-form-type="other"
 				/>
 				<label for="{host.uuid}-mailAddress">E-Mail-Adresse</label>
 				<input
 					id="{host.uuid}-mailAddress"
 					bind:value={client.accountForm.email}
 					class="form-control form-control-sm"
-					type="text"
+					type="search"
 					placeholder="anna@schule.de"
 					spellcheck="false"
 					autocomplete="off"
+					data-1p-ignore
+					data-lpignore="true"
+					data-bwignore
+					data-form-type="other"
 				/>
 				<label for="{host.uuid}-mailServer">SMTP-Server</label>
 				<input
 					id="{host.uuid}-mailServer"
 					bind:value={client.accountForm.server}
 					class="form-control form-control-sm"
-					type="text"
+					type="search"
 					placeholder="IP-Adresse oder mail.schule.de"
 					spellcheck="false"
 					autocomplete="off"
+					data-1p-ignore
+					data-lpignore="true"
+					data-bwignore
+					data-form-type="other"
 				/>
 				<label for="{host.uuid}-mailUser">Benutzername</label>
 				<input
 					id="{host.uuid}-mailUser"
 					bind:value={client.accountForm.username}
 					class="form-control form-control-sm"
-					type="text"
+					type="search"
 					placeholder="anna"
 					spellcheck="false"
 					autocomplete="off"
+					data-1p-ignore
+					data-lpignore="true"
+					data-bwignore
+					data-form-type="other"
 				/>
 				<label for="{host.uuid}-mailPassword">Passwort</label>
 				<PasswordInput id="{host.uuid}-mailPassword" bind:value={client.accountForm.password} />
@@ -359,6 +383,12 @@
 </div>
 
 <style>
+	/* Suchfeld nur zur Tarnung vor Passwortmanagern: kein Löschen-Kreuz anzeigen */
+	input[type='search']::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+		appearance: none;
+	}
+
 	.background {
 		min-height: 0;
 		font-size: 0.9rem;

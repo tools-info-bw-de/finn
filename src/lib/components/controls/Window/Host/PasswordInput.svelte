@@ -2,7 +2,14 @@
 	/**
 	 * Passwortfeld mit Auge: Solange der Knopf gedrückt gehalten wird, ist das Passwort lesbar.
 	 * Als Bootstrap-`.input-group`, damit der Knopf rechts bündig am Feld sitzt.
+	 *
+	 * Die Passwörter gehören zu simulierten Konten, nicht zum echten Leben – Passwortmanager sollen
+	 * hier nichts einfügen oder speichern wollen. Sie erkennen Passwortfelder an type="password";
+	 * deshalb wird (wo möglich) ein Suchfeld per CSS verdeckt dargestellt. Suchfelder lassen die
+	 * Passwortmanager grundsätzlich in Ruhe (Bitwarden z. B. beachtet data-bwignore nur nach
+	 * ausdrücklicher Freigabe in den Einstellungen, Suchfelder überspringt es immer).
 	 */
+	import { onMount } from 'svelte';
 	let {
 		value = $bindable(''),
 		id,
@@ -11,6 +18,12 @@
 	}: { value?: string; id?: string; placeholder?: string; ariaLabel?: string } = $props();
 
 	let visible = $state(false);
+	// Kann der Browser Text per CSS verdecken? Sonst bleibt es bei type="password".
+	let cssMasking = $state(false);
+
+	onMount(() => {
+		cssMasking = CSS.supports('-webkit-text-security', 'disc');
+	});
 
 	function show() {
 		visible = true;
@@ -33,11 +46,17 @@
 		{id}
 		bind:value
 		class="form-control form-control-sm"
-		type={visible ? 'text' : 'password'}
+		class:masked={cssMasking && !visible}
+		type={visible || cssMasking ? 'search' : 'password'}
 		{placeholder}
 		aria-label={ariaLabel}
 		spellcheck="false"
 		autocomplete="off"
+		autocapitalize="off"
+		data-1p-ignore
+		data-lpignore="true"
+		data-bwignore
+		data-form-type="other"
 	/>
 	<button
 		type="button"
@@ -76,6 +95,16 @@
 </div>
 
 <style>
+	/* Suchfeld nur zur Tarnung vor Passwortmanagern: kein Löschen-Kreuz anzeigen */
+	input[type='search']::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+		appearance: none;
+	}
+
+	.masked {
+		-webkit-text-security: disc;
+	}
+
 	.eyeBtn {
 		display: flex;
 		align-items: center;

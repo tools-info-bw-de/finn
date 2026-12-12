@@ -185,11 +185,15 @@
 				<input
 					bind:value={newUsername}
 					class="form-control form-control-sm"
-					type="text"
+					type="search"
 					placeholder="Benutzername"
 					aria-label="Benutzername"
 					spellcheck="false"
 					autocomplete="off"
+					data-1p-ignore
+					data-lpignore="true"
+					data-bwignore
+					data-form-type="other"
 				/>
 				<PasswordInput bind:value={newPassword} placeholder="Passwort" />
 				<button class="btn btn-sm btn-primary nowrap" type="submit">Konto anlegen</button>
@@ -324,6 +328,12 @@
 </div>
 
 <style>
+	/* Suchfeld nur zur Tarnung vor Passwortmanagern: kein Löschen-Kreuz anzeigen */
+	input[type='search']::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+		appearance: none;
+	}
+
 	.background {
 		min-height: 0;
 	}

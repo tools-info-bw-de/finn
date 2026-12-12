@@ -31,6 +31,7 @@
 	import PacketNotices from './PacketNotices.svelte';
 	import NodeSettings from './NodeSettings.svelte';
 	import { CanvasTouch } from './canvasTouch';
+	import { getCablePath } from './cableGeometry';
 
 	//let windows = $state<WindowData[]>([]);
 	let visibleWindows = $derived.by(() => {
@@ -185,20 +186,6 @@
 			x: node.x + 64 / 2,
 			y: node.y + 64 / 2
 		};
-	}
-
-	function getCablePath(x1: number, y1: number, x2: number, y2: number) {
-		if ((x1 < x2 && y1 < y2) || (x1 > x2 && y1 > y2)) {
-			// Diagonal von links oben nach rechts unten oder umgekehrt
-			const qx = Math.min(x1, x2) + Math.abs(x2 - x1) * 0.75;
-			const qy = Math.min(y1, y2) + Math.abs(y2 - y1) * 0.25;
-			return `M ${x1} ${y1} Q ${qx} ${qy},  ${x2} ${y2}`;
-		} else {
-			// Diagonal von links unten nach rechts oben oder umgekehrt
-			const qx = Math.min(x1, x2) + Math.abs(x2 - x1) * 0.25;
-			const qy = Math.min(y1, y2) + Math.abs(y2 - y1) * 0.25;
-			return `M ${x1} ${y1} Q ${qx} ${qy},  ${x2} ${y2}`;
-		}
 	}
 
 	// 1. Zoom per Mausrad

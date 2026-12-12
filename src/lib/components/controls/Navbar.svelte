@@ -19,6 +19,9 @@
 	import { checkNetForLoops } from '$lib/engine/helpers';
 	import { closeAllPopouts } from './Window/popout';
 	import { Modal } from 'bootstrap';
+	import ScreenshotDialog from './Screenshot/ScreenshotDialog.svelte';
+
+	let screenshotOpen = $state(false);
 
 	$effect(() => {
 		if (settings.mode === 'play') {
@@ -258,6 +261,30 @@
 		</div>
 
 		<button
+			type="button"
+			class="btn btn-warning"
+			title="Bild des Netzwerks erstellen"
+			disabled={nodes.length === 0}
+			onclick={() => (screenshotOpen = true)}
+		>
+			<svg
+				viewBox="0 0 24 24"
+				aria-hidden="true"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path
+					d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"
+				/>
+				<circle cx="12" cy="13" r="4" />
+			</svg>
+			Bild
+		</button>
+
+		<button
 			data-bs-toggle="modal"
 			data-bs-target="#aboutModal"
 			type="button"
@@ -272,6 +299,8 @@
 		</button>
 	</div>
 </nav>
+
+<ScreenshotDialog bind:open={screenshotOpen} />
 
 <div
 	class="modal fade"
@@ -603,7 +632,8 @@
 		padding: 0.2rem;
 	}
 
-	.btn-group button > svg {
+	.btn-group button > svg,
+	.navbar-end button > svg {
 		width: 2rem;
 		height: 2rem;
 	}

@@ -11,7 +11,7 @@
 	import editor from '$lib/assets/editor.png';
 	import emailServerImg from '$lib/assets/email-server.png';
 	import emailClientImg from '$lib/assets/email-client.png';
-	import { fly, scale } from 'svelte/transition';
+	import { fade, fly, scale } from 'svelte/transition';
 	import type { AppType } from '$lib/engine/types';
 	import HostAppDock from './Host/HostAppDock.svelte';
 	import { onOwnerWindow } from './ownerWindow';
@@ -54,6 +54,47 @@
 		startMenuOpen = false;
 	}
 
+	// Rückfrage vor dem Löschen: was mit der App verloren geht
+	const APP_NAMES: Record<AppType, string> = {
+		terminal: 'Terminal',
+		dns: 'DNS',
+		'echo-server': 'Echo-Server',
+		'simple-client': 'Simple Client',
+		'web-server': 'Webserver',
+		'web-browser': 'Webbrowser',
+		editor: 'Editor',
+		'email-server': 'E-Mail-Server',
+		'email-client': 'E-Mail'
+	};
+	const CLOSE_CONSEQUENCES: Record<AppType, string> = {
+		terminal:
+			'Bildschirminhalt und Befehlsverlauf gehen verloren, ein laufender Befehl wird abgebrochen.',
+		dns: 'Alle DNS-Einträge werden gelöscht. Der DNS-Server beantwortet danach keine Anfragen mehr.',
+		'echo-server':
+			'Der Server wird beendet, offene Verbindungen werden getrennt und das Log wird gelöscht.',
+		'simple-client': 'Die Verbindung wird getrennt und das Log wird gelöscht.',
+		'web-server':
+			'Der Server wird beendet. Virtuelle Hosts, das HTTPS-Zertifikat und das Verzeichnis /var/www/html mit allen Webseiten werden gelöscht.',
+		'web-browser':
+			'Die angezeigte Seite, akzeptierte Zertifikatswarnungen und zwischengespeicherte Daten werden gelöscht.',
+		editor: 'Nicht gespeicherte Änderungen gehen verloren. Gespeicherte Dateien bleiben erhalten.',
+		'email-server':
+			'Der Server wird beendet. Die Domain und alle Konten mit ihren Postfächern werden gelöscht.',
+		'email-client': 'Das Konto sowie Posteingang und gesendete E-Mails werden gelöscht.'
+	};
+
+	let confirmClose = $state(false);
+
+	// Rückfrage gehört zur gerade offenen App
+	$effect(() => {
+		void host.currentApp;
+		confirmClose = false;
+	});
+
+	function focusOnMount(element: HTMLElement) {
+		element.focus();
+	}
+
 	// Call to close the current app; its window plays the out animation
 	export function closeApp() {
 		if (host.currentApp === '') return;
@@ -72,9 +113,10 @@
 		<button
 			class="close-btn"
 			aria-label="Close"
+			title="App löschen"
 			onclick={(e) => {
 				e.stopPropagation();
-				closeApp();
+				confirmClose = true;
 			}}><div class="trash-img"></div></button
 		>
 	</div>
@@ -118,6 +160,39 @@
 				{:else if host.currentApp === 'email-client'}
 					{@render appTitle('E-Mail', emailClientImg)}
 					<EmailClient {host} />
+				{/if}
+
+				{#if confirmClose && host.currentApp !== ''}
+					{@const app = host.currentApp}
+					<div
+						class="confirm-overlay"
+						role="alertdialog"
+						tabindex="-1"
+						aria-modal="true"
+						aria-labelledby="{host.uuid}-confirmCloseTitle"
+						transition:fade={{ duration: 120 }}
+						onkeydown={(e) => e.key === 'Escape' && (confirmClose = false)}
+					>
+						<div class="card shadow confirm-card">
+							<div class="card-body">
+								<h6 class="card-title" id="{host.uuid}-confirmCloseTitle">
+									„{APP_NAMES[app]}“ löschen?
+								</h6>
+								<p class="card-text mb-3">{CLOSE_CONSEQUENCES[app]}</p>
+								<div class="d-flex justify-content-end gap-2">
+									<button
+										type="button"
+										class="btn btn-secondary btn-sm"
+										onclick={() => (confirmClose = false)}
+										{@attach focusOnMount}>Abbrechen</button
+									>
+									<button type="button" class="btn btn-danger btn-sm" onclick={closeApp}
+										>Löschen</button
+									>
+								</div>
+							</div>
+						</div>
+					</div>
 				{/if}
 			</div>
 		{/key}
@@ -446,6 +521,24 @@
 		height: 100%;
 		display: flex;
 		flex-direction: column;
+		position: relative; /* für die Rückfrage beim Löschen */
+	}
+
+	.confirm-overlay {
+		position: absolute;
+		inset: 0;
+		z-index: 20;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1rem;
+		background-color: rgba(0, 0, 0, 0.35);
+		backdrop-filter: blur(2px);
+	}
+
+	.confirm-card {
+		max-width: 22rem;
+		font-size: 0.9rem;
 	}
 
 	.appTitle {

@@ -20,6 +20,7 @@
 	import { closeAllPopouts } from './Window/popout';
 	import { Modal } from 'bootstrap';
 	import ScreenshotDialog from './Screenshot/ScreenshotDialog.svelte';
+	import AboutSources from './AboutSources.svelte';
 
 	let screenshotOpen = $state(false);
 
@@ -333,7 +334,7 @@
 	aria-labelledby="aboutModalLabel"
 	aria-hidden="true"
 >
-	<div class="modal-dialog modal-dialog-centered">
+	<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 		<div class="modal-content">
 			<div class="modal-header">
 				<h1 class="modal-title fs-5">Über <span class="finnColor"><b>Finn</b></span></h1>
@@ -355,6 +356,11 @@
 
 				Wenn du einen Fehler gefunden hast oder eine dringend benötigte Funktion vermisst, dann
 				melde dich gerne bei mir (entweder per GitHub Issue oder per Mail).
+
+				<hr />
+
+				<h2 class="fs-6 fw-bold mb-2">Quellen</h2>
+				<AboutSources />
 
 				<hr />
 

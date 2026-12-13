@@ -34,6 +34,9 @@ img {
   display: block;
   max-width: 100%;
   margin: 1rem auto;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
 code {

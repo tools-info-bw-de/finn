@@ -350,13 +350,13 @@
 		height: 1rem !important;
 	}
 
-	.trash-img:hover {
-		background-color: #000;
-	}
-
 	.close-btn:hover {
 		background: #ff2424;
 		color: #11111b;
+	}
+
+	.close-btn:hover > .trash-img {
+		background-color: #000;
 	}
 
 	.startMenuIcon {

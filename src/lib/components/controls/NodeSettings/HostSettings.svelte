@@ -325,7 +325,9 @@
 	}
 
 	:global([data-bs-theme='light']) .nav-link:hover {
-		border-bottom-color: #9c9c9c;
+		border-left-color: #9c9c9c;
+		border-right-color: #9c9c9c;
+		border-top-color: #9c9c9c;
 	}
 
 	.nav-tabs {

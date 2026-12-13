@@ -115,7 +115,9 @@
 		} else {
 			// Startmeldung & Begrüßung
 			term.writeln(`Willkommen auf \x1b[1m${host.name}\x1b[0m (${host.config.ipAddress})`);
-			term.writeln('Eine Übersicht aller Befehle zeigt \x1b[1mhelp\x1b[0m.\r\n');
+			const commands = Object.keys(commandRegistry).sort().join(', ');
+			term.writeln(`Verfügbare Befehle: ${commands}`);
+			term.writeln('Eine Erklärung aller Befehle zeigt \x1b[1mhelp\x1b[0m.\r\n');
 			term.write(prompt());
 		}
 

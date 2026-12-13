@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Navbar from '$lib/components/controls/Navbar.svelte';
-	import DeviceSelector from '$lib/components/controls/DeviceSelector.svelte';
-	import NetworkCanvas from '$lib/components/controls/NetworkCanvas.svelte';
+	import Navbar from '$lib/components/Navbar.svelte';
+	import DeviceSelector from '$lib/components/DeviceSelector.svelte';
+	import NetworkCanvas from '$lib/components/NetworkCanvas.svelte';
 	import { settings } from '$lib/states/settings.svelte';
 	import { startAutosave } from '$lib/engine/saveLoadState.svelte';
 	import { onMount } from 'svelte';

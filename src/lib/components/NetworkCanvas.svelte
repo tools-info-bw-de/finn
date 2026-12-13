@@ -17,7 +17,7 @@
 	import { Host } from '$lib/engine/Host.svelte';
 	import { showNotice } from '$lib/engine/SimulationEventBus';
 	import { settings } from '$lib/states/settings.svelte';
-	import Window from '$lib/components/controls/Window.svelte';
+	import Window from '$lib/components/Window.svelte';
 	import ContextMenuEdit from './ContextMenuEdit.svelte';
 	import type { Router } from '$lib/engine/Router.svelte';
 	import type { WindowData } from '$lib/engine/types';

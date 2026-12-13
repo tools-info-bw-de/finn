@@ -1240,7 +1240,7 @@
 
 	.path-group:has(.cableEdit) {
 		cursor:
-			url('../../assets/scissors.svg') 14 14,
+			url('../assets/scissors.svg') 14 14,
 			pointer;
 	}
 

@@ -166,6 +166,30 @@ export function saveState(): string {
 	return JSON.stringify(state);
 }
 
+/** Aktuelles Netz als Datei „Netzwerk.finn“ herunterladen (Button „Speichern“ bzw. Strg+S). */
+export function downloadState(): void {
+	const blob = new Blob([saveState()], { type: 'application/json' });
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = 'Netzwerk.finn';
+	a.click();
+	URL.revokeObjectURL(url);
+}
+
+/**
+ * Tastenkürzel Strg+S (macOS: Cmd+S): speichert das Netz statt den Browserdialog
+ * „Seite speichern“ zu öffnen. Hat schon jemand anderes die Taste verarbeitet
+ * (z. B. der Code-Editor, der dort die geöffnete Datei speichert), passiert nichts.
+ */
+export function handleSaveShortcut(event: KeyboardEvent): void {
+	if (event.defaultPrevented || event.altKey || event.shiftKey) return;
+	if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+	event.preventDefault();
+	if (event.repeat) return;
+	downloadState();
+}
+
 /** Fehler beim Laden eines Netzes; die Meldung ist für Nutzerinnen und Nutzer gedacht. */
 export class LoadStateError extends Error {
 	constructor(message: string, options?: ErrorOptions) {

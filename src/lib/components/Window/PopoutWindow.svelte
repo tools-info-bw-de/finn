@@ -7,6 +7,7 @@
 	import { windowTitle } from './windowTitle';
 	import ZoomResetButton from './ZoomResetButton.svelte';
 	import { ctrlWheelZoom } from './windowZoom';
+	import { handleSaveShortcut } from '$lib/engine/saveLoadState.svelte';
 
 	let { win }: { win: WindowData } = $props();
 
@@ -16,6 +17,14 @@
 	$effect(() => {
 		const title = windowTitle(win);
 		if (root) root.ownerDocument.title = `${title} – finn`;
+	});
+
+	// Strg+S speichert auch im eigenen Browserfenster das Netz (statt „Seite speichern“)
+	$effect(() => {
+		const popoutWindow = root?.ownerDocument.defaultView;
+		if (!popoutWindow) return;
+		popoutWindow.addEventListener('keydown', handleSaveShortcut);
+		return () => popoutWindow.removeEventListener('keydown', handleSaveShortcut);
 	});
 </script>
 

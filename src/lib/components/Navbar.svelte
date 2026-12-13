@@ -10,7 +10,8 @@
 	import type { Host } from '$lib/engine/Host.svelte';
 	import type { Router } from '$lib/engine/Router.svelte';
 	import {
-		saveState,
+		downloadState,
+		handleSaveShortcut,
 		loadState,
 		loadError,
 		resetProject,
@@ -23,6 +24,7 @@
 	import { Modal } from 'bootstrap';
 	import ScreenshotDialog from './Screenshot/ScreenshotDialog.svelte';
 	import AboutSources from './AboutSources.svelte';
+	import AboutTips from './AboutTips.svelte';
 
 	let screenshotOpen = $state(false);
 
@@ -71,19 +73,6 @@
 				(node as Router).interfaces.forEach((iface) => iface.dataLinkLayer.clearCaptureBuffer());
 			}
 		}
-	}
-
-	function clickSave() {
-		const state = saveState();
-
-		// download the state as a JSON file
-		const blob = new Blob([state], { type: 'application/json' });
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = 'Netzwerk.finn';
-		a.click();
-		URL.revokeObjectURL(url);
 	}
 
 	function clickOpen() {
@@ -163,6 +152,8 @@
 	});
 </script>
 
+<svelte:window onkeydown={handleSaveShortcut} />
+
 <nav class="navbar navbar-expand-lg navbar-layout">
 	<div class="navbar-controls">
 		<div class="btn-group mx-4">
@@ -189,7 +180,12 @@
 				Öffnen
 			</button>
 
-			<button onclick={clickSave} type="button" class="btn btn-warning ms-0">
+			<button
+				onclick={downloadState}
+				type="button"
+				class="btn btn-warning ms-0"
+				title="Netz als Datei speichern (Strg+S)"
+			>
 				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"
 					><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path
 						d="M160 96C124.7 96 96 124.7 96 160L96 480C96 515.3 124.7 544 160 544L480 544C515.3 544 544 515.3 544 480L544 237.3C544 220.3 537.3 204 525.3 192L448 114.7C436 102.7 419.7 96 402.7 96L160 96zM192 192C192 174.3 206.3 160 224 160L384 160C401.7 160 416 174.3 416 192L416 256C416 273.7 401.7 288 384 288L224 288C206.3 288 192 273.7 192 256L192 192zM320 352C355.3 352 384 380.7 384 416C384 451.3 355.3 480 320 480C284.7 480 256 451.3 256 416C256 380.7 284.7 352 320 352z"
@@ -373,6 +369,11 @@
 
 				Wenn du einen Fehler gefunden hast oder eine dringend benötigte Funktion vermisst, dann
 				melde dich gerne bei mir (entweder per GitHub Issue oder per Mail).
+
+				<hr />
+
+				<h2 class="fs-6 fw-bold mb-2">Bedienung &amp; Tipps</h2>
+				<AboutTips />
 
 				<hr />
 

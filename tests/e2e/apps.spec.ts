@@ -128,6 +128,34 @@ test.describe('Apps im Ausführen-Modus', () => {
 		await expect(window.locator('tbody tr', { hasText: 'a.de' })).toHaveCount(0);
 	});
 
+	test('Strg+S speichert im Editor die Datei, sonst das Netz', async ({ page }) => {
+		const downloads: string[] = [];
+		page.on('download', (download) => downloads.push(download.suggestedFilename()));
+
+		await openHostWindow(page, 'PC2');
+		await openApp(page, 'WWW', 'Webserver');
+		await openApp(page, 'WWW', 'Editor');
+		await page.locator('.tree-item', { hasText: 'index.html' }).last().click();
+		await page.locator('.cm-content').last().click();
+		await page.keyboard.type('<!-- neu -->');
+		const saveFile = page.getByRole('button', { name: 'Speichern', exact: true }).last();
+		await expect(saveFile).toBeEnabled();
+
+		// im Editor: Datei speichern, kein Download des Netzes
+		await page.keyboard.press('ControlOrMeta+s');
+		await expect(saveFile).toBeDisabled();
+		await page.waitForTimeout(500);
+		expect(downloads).toEqual([]);
+
+		// außerhalb des Editors: Netz als Datei herunterladen
+		await page.locator('.tree-item', { hasText: 'index.html' }).last().click();
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			page.keyboard.press('ControlOrMeta+s')
+		]);
+		expect(download.suggestedFilename()).toBe('Netzwerk.finn');
+	});
+
 	test('DNS: Info-Zeile und Verschieben per Drag-and-drop', async ({ page }) => {
 		const window = await openHostWindow(page, 'DNS');
 		await openApp(page, null, 'DNS');

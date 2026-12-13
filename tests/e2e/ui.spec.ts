@@ -80,6 +80,19 @@ test.describe('Oberfläche', () => {
 		await expect(page.locator('.network-node')).toHaveCount(4);
 	});
 
+	test('speichert mit Strg+S als Datei', async ({ page, context }) => {
+		await preloadNetwork(context, lanState());
+		await openPage(page);
+		await page.locator('.network-node').first().waitFor();
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			page.keyboard.press('ControlOrMeta+s')
+		]);
+		expect(download.suggestedFilename()).toBe('Netzwerk.finn');
+		const saved = JSON.parse(readFileSync(await download.path(), 'utf8'));
+		expect(saved.nodes).toHaveLength(4);
+	});
+
 	test('meldet beim Öffnen einer kaputten Datei den Fehler', async ({
 		page,
 		context

@@ -19,12 +19,12 @@ Die Seite verwendet Bilder von Flaticon.com:
 - Terminal: <a href="https://www.flaticon.com/free-icons/terminal" title="terminal icons">Terminal icons created by Bharat Icons - Flaticon</a>
 - DNS: <a href="https://www.flaticon.com/free-icons/dns" title="dns icons">Dns icons created by Abbasi - Flaticon</a>
 - Echo-Server: <a href="https://www.flaticon.com/free-icons/undo" title="undo icons">Undo icons created by Pixel perfect - Flaticon</a>
-- Einfacher Client: <a href="https://www.flaticon.com/free-icons/registration" title="registration icons">Registration icons created by Magnific - Flaticon</a>
+- Einfacher Client: <a href="https://www.flaticon.com/free-icons/content" title="content icons">Content icons created by Icongeek26 - Flaticon</a>
 - Stop-Cable: <a href="https://www.flaticon.com/free-icons/stop-sign" title="stop sign icons">Stop sign icons created by Bartama Graphic - Flaticon</a>
 - Webserver: <a href="https://www.flaticon.com/free-icons/ui" title="ui icons">Ui icons created by iconmas - Flaticon</a>
 - Editor: <a href="https://www.flaticon.com/free-icons/notepad" title="notepad icons">Notepad icons created by Magnific - Flaticon</a>
 - Email-Server: <a href="https://www.flaticon.com/free-icons/server" title="server icons">Server icons created by Arkinasi - Flaticon</a>
-- Email-Client: <a href="https://www.flaticon.com/free-icons/send-mail" title="send mail icons">Send mail icons created by gungyoga04 - Flaticon</a>
+- Email-Client: <a href="https://www.flaticon.com/free-icons/email" title="email icons">Email icons created by srip - Flaticon</a>
 
 ## Developing
 

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	LoadStateError,
 	autosave,
+	loadError,
 	loadState,
 	restoreAutosave,
 	saveState,
@@ -194,19 +196,107 @@ describe('Speichern und Laden', () => {
 		expect(saved.nodes[0].routingTable).toBeUndefined();
 	});
 
-	it('übersteht kaputte Dateien ohne Absturz', () => {
-		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-		expect(() => loadState('{kaputt')).not.toThrow();
-		expect(() => loadState('null')).not.toThrow();
-		expect(() => loadState('{}')).not.toThrow();
+	it.each([
+		['{kaputt', /kein gültiges JSON/],
+		['', /kein gültiges JSON/],
+		['null', /keine finn-Datei/],
+		['[]', /keine finn-Datei/],
+		['{"nodes": []}', /keine finn-Datei/],
+		['{"nodes": [42], "cables": []}', /Gerät Nr\. 1 ist ungültig/],
+		[
+			'{"nodes": [{"uuid": "x", "name": "Toaster", "type": "toaster"}], "cables": []}',
+			/„Toaster“ hat den unbekannten Typ „toaster“/
+		],
+		[
+			'{"nodes": [{"uuid": "x", "name": "PC", "type": "desktop"}], "cables": []}',
+			/Bei Rechner „PC“ fehlt „mac“/
+		],
+		[
+			'{"nodes": [{"uuid": "r", "name": "R", "type": "router"}], "cables": []}',
+			/Router „R“ fehlen die Schnittstellen/
+		],
+		[
+			'{"nodes": [{"uuid": "s", "name": "S", "type": "switch"}, {"uuid": "s", "name": "S2", "type": "switch"}], "cables": []}',
+			/„S2“ ist doppelt vergeben/
+		],
+		[
+			'{"nodes": [{"uuid": "s", "name": "S", "type": "switch"}], "cables": [{"fromNodeUuid": "s", "toNodeUuid": "weg"}]}',
+			/Kabel Nr\. 1 ist mit einem Gerät verbunden, das es nicht gibt/
+		],
+		[
+			'{"nodes": [{"uuid": "s", "name": "S", "type": "switch"}], "cables": [{"fromNodeUuid": "s", "toNodeUuid": "s"}]}',
+			/verbindet „S“ mit sich selbst/
+		]
+	])('meldet fehlerhafte Datei %s verständlich und behält das aktuelle Netz', (file, message) => {
+		fullNetwork();
+		const before = saveState();
+		const error = (() => {
+			try {
+				loadState(file);
+			} catch (e) {
+				return e;
+			}
+		})();
+		expect(error).toBeInstanceOf(LoadStateError);
+		expect((error as Error).message).toMatch(message);
+		expect(JSON.parse(saveState())).toEqual(JSON.parse(before));
+	});
+
+	it('meldet Kabel an nicht vorhandenen oder doppelt belegten Anschlüssen', () => {
+		const pc = (uuid: string) => ({
+			uuid,
+			name: uuid,
+			type: 'desktop',
+			mac: 'AA:00:00:00:00:01',
+			ip: '',
+			netmask: '',
+			dataLinkLayerUuid: `${uuid}-dl`
+		});
+		const file = (cables: object[]) =>
+			JSON.stringify({ nodes: [pc('A'), pc('B'), pc('C')], cables });
+		expect(() =>
+			loadState(file([{ fromNodeUuid: 'A', fromEndpointUuid: 'falsch', toNodeUuid: 'B' }]))
+		).toThrow(/Anschluss von „A“, den es nicht gibt/);
 		expect(() =>
 			loadState(
-				'{"canvas":{"pan":{"x":0,"y":0},"zoom":1},"nodes":[{"type":"toaster"}],"cables":[]}'
+				file([
+					{ fromNodeUuid: 'A', toNodeUuid: 'B' },
+					{ fromNodeUuid: 'A', toNodeUuid: 'C' }
+				])
 			)
-		).not.toThrow();
+		).toThrow(/An einem Anschluss von „A“ stecken mehrere Kabel/);
 		expect(nodes).toHaveLength(0);
-		expect(error).toHaveBeenCalled();
+	});
+
+	it('stellt das bisherige Netz wieder her, wenn der Aufbau trotz Prüfung scheitert', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		fullNetwork();
+		const before = saveState();
+		// Dateisystem mit ungültiger Liste gelöschter Dateien -> Aufbau scheitert erst unterwegs
+		const file = JSON.stringify({
+			nodes: [
+				{ uuid: 's', name: 'S', type: 'switch' },
+				{
+					uuid: 'p',
+					name: 'PC',
+					type: 'desktop',
+					mac: 'AA:00:00:00:00:01',
+					ip: '',
+					netmask: '',
+					dataLinkLayerUuid: 'p-dl',
+					fileSystem: { deleted: 5 }
+				}
+			],
+			cables: []
+		});
+		expect(() => loadState(file)).toThrow(/bisherige Netz bleibt erhalten/);
+		expect(JSON.parse(saveState())).toEqual(JSON.parse(before));
 		error.mockRestore();
+	});
+
+	it('lädt Dateien ohne Ansicht (canvas) mit Standardansicht', () => {
+		loadState('{"nodes": [{"uuid": "s", "name": "S", "type": "switch"}], "cables": []}');
+		expect(nodes).toHaveLength(1);
 	});
 
 	it('lädt Hosts auch ohne optionale Felder (ältere Dateien)', () => {
@@ -290,5 +380,14 @@ describe('Automatisches Speichern', () => {
 		expect(() => restoreAutosave()).not.toThrow();
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
+	});
+
+	it('meldet eine beschädigte Sicherung und startet mit leerem Netz', () => {
+		storage['finn-autosave'] = '{"nodes": "kaputt"}';
+		restoreAutosave();
+		expect(nodes).toHaveLength(0);
+		expect(loadError.title).toBe('Letztes Netz konnte nicht wiederhergestellt werden');
+		expect(loadError.message).toMatch(/keine finn-Datei/);
+		loadError.message = '';
 	});
 });

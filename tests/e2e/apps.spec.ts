@@ -92,18 +92,19 @@ test.describe('Apps im Ausführen-Modus', () => {
 		const frame = page.frameLocator('.window iframe').last();
 		await expect(frame.locator('h1')).toBeVisible({ timeout: 30_000 });
 
-		// Fehlerseite bei unbekannter Domain (erst, wenn die Seite fertig geladen ist:
-		// solange ist „Start“ gesperrt und Enter im Adressfeld wirkungslos)
-		const submit = page.locator('form button[type="submit"]').last();
-		await expect(submit).toBeEnabled({ timeout: 30_000 });
+		// Während die Seite noch Dateien lädt: Enter startet sofort einen neuen Aufruf
+		const browserWindow = page.locator('.window:has(.startMenuButton)').last();
+		await expect(browserWindow.getByRole('button', { name: 'Abbrechen' })).toBeVisible();
 		await address.fill('gibtsnicht.schule.de');
-		await submit.click();
-		await expect(page.locator('.window:has(.startMenuButton)').last()).toContainText(
-			'Server nicht gefunden',
-			{
-				timeout: 30_000
-			}
-		);
+		await address.press('Enter');
+		await expect(browserWindow).toContainText('Server nicht gefunden', { timeout: 30_000 });
+
+		// Abbrechen: Button während des Ladens, danach wieder „Start“
+		await address.fill('www.schule.de');
+		await address.press('Enter');
+		await browserWindow.getByRole('button', { name: 'Abbrechen' }).click();
+		await expect(browserWindow.locator('form button[type="submit"]')).toHaveText('Start');
+		await expect(browserWindow.getByRole('button', { name: 'Abbrechen' })).toHaveCount(0);
 		expect(pageErrors).toEqual([]);
 	});
 

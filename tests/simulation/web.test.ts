@@ -200,6 +200,49 @@ describe('Webserver und Browser (HTTP)', () => {
 		expect(web.fileSystem.isFile('/var/www/html/index.html')).toBe(true);
 	});
 
+	it('bricht das Laden ab und behält die schon geladene Seite', async () => {
+		lan().start();
+		const b = browser();
+		const loading = b.navigate('www.schule.de');
+		await waitFor(() => b.document !== null && b.resources.some((r) => r.status === 'loading'));
+		const page = b.document;
+		b.stop();
+		expect(b.loading).toBe(false);
+		expect(b.currentRequest).toBeNull();
+		expect(b.error).toBeNull();
+		expect(b.document).toBe(page);
+		expect(b.resources.some((r) => r.status === 'loading' || r.status === 'pending')).toBe(false);
+		await loading; // der abgebrochene Aufruf endet, ohne etwas zu überschreiben
+		expect(b.document).toBe(page);
+		expect(b.error).toBeNull();
+	});
+
+	it('zeigt „Laden abgebrochen“, wenn noch nichts angezeigt wurde', async () => {
+		lan().start();
+		const b = browser();
+		const loading = b.navigate('www.schule.de');
+		b.stop();
+		await loading;
+		expect(b.error).toMatchObject({ type: 'aborted', title: 'Laden abgebrochen' });
+		expect(b.loading).toBe(false);
+		b.stop(); // nochmal: nichts passiert
+		expect(b.error?.type).toBe('aborted');
+	});
+
+	it('kann während des Ladens direkt eine andere Seite aufrufen', async () => {
+		lan().start();
+		const b = browser();
+		void b.navigate('www.schule.de');
+		await waitFor(() => b.document !== null && b.resources.some((r) => r.status === 'loading'));
+		await b.navigate('gibtsnicht.schule.de');
+		expect(b.error?.type).toBe('dns');
+		expect(b.loading).toBe(false);
+		// danach funktioniert der Browser normal weiter
+		await b.navigate('www.schule.de');
+		expect(b.error).toBeNull();
+		expect(b.resources.every((r) => r.status === 'done')).toBe(true);
+	});
+
 	it('verhindert doppelten Start', () => {
 		lan().start();
 		expect(() => host('Web').webServer.start()).toThrow(/läuft bereits/);

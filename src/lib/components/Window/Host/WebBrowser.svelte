@@ -158,18 +158,22 @@
 			spellcheck="false"
 			autocomplete="off"
 		/>
-		<button
-			class="d-flex flex-row align-items-center btn btn-primary btn-sm"
-			type="submit"
-			disabled={browser.loading}
-		>
-			{#if browser.loading}
-				<div class="spinner-border spinner-border-sm me-2" role="status">
-					<span class="visually-hidden">Loading...</span>
-				</div>
-			{/if}
-			Start
-		</button>
+		{#if browser.loading}
+			<!-- Enter im Adressfeld startet auch während des Ladens einen neuen Aufruf -->
+			<button
+				class="d-flex flex-row align-items-center btn btn-outline-danger btn-sm"
+				type="button"
+				title="Laden abbrechen"
+				onclick={() => browser.stop()}
+			>
+				<div class="spinner-border spinner-border-sm me-2" aria-hidden="true"></div>
+				Abbrechen
+			</button>
+		{:else}
+			<button class="d-flex flex-row align-items-center btn btn-primary btn-sm" type="submit">
+				Start
+			</button>
+		{/if}
 	</form>
 
 	<div class="page flex-fill">

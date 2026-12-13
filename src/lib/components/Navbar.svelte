@@ -12,7 +12,9 @@
 	import {
 		saveState,
 		loadState,
+		loadError,
 		resetProject,
+		showLoadError,
 		stopSimulation
 	} from '$lib/engine/saveLoadState.svelte';
 	import { newCable } from '$lib/states/cables.svelte';
@@ -92,15 +94,30 @@
 			const file = (event.target as HTMLInputElement).files?.[0];
 			if (!file) return;
 
+			const title = `„${file.name}“ konnte nicht geöffnet werden`;
 			const reader = new FileReader();
 			reader.onload = (e) => {
-				const content = e.target?.result as string;
-				loadState(content);
+				try {
+					loadState(e.target?.result as string);
+				} catch (error) {
+					showLoadError(title, error);
+				}
 			};
+			reader.onerror = () =>
+				showLoadError(title, new Error(reader.error?.message ?? 'Datei nicht lesbar'));
 			reader.readAsText(file);
 		};
 		input.click();
 	}
+
+	// Fehler beim Laden (Datei öffnen, automatische Sicherung) als Dialog anzeigen
+	$effect(() => {
+		if (!loadError.message) return;
+		const element = document.getElementById('loadErrorModal');
+		if (!element) return;
+		element.addEventListener('hidden.bs.modal', () => (loadError.message = ''), { once: true });
+		Modal.getOrCreateInstance(element).show();
+	});
 
 	function newProject() {
 		resetProject();
@@ -388,6 +405,27 @@
 			</div>
 			<div class="modal-footer">
 				<button type="button" class="btn btn-primary" data-bs-dismiss="modal">Schließen</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+<div
+	class="modal fade"
+	id="loadErrorModal"
+	tabindex="-1"
+	aria-labelledby="loadErrorModalLabel"
+	aria-hidden="true"
+>
+	<div class="modal-dialog modal-dialog-centered">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h1 class="modal-title fs-5" id="loadErrorModalLabel">{loadError.title}</h1>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+			</div>
+			<div class="modal-body">{loadError.message}</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-primary" data-bs-dismiss="modal">Verstanden</button>
 			</div>
 		</div>
 	</div>

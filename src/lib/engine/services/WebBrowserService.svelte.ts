@@ -31,7 +31,8 @@ export type BrowserResource = {
 	content?: string;
 };
 
-export type BrowserErrorType = 'connection' | 'dns' | '404' | '403' | '405' | '400' | 'tls';
+export type BrowserErrorType =
+	'connection' | 'dns' | '404' | '403' | '405' | '400' | 'tls' | 'aborted';
 
 type PooledConnection = {
 	connection: TCPConnection;
@@ -199,6 +200,24 @@ export class WebBrowserService implements WebBrowserState {
 		this.tlsWarning = null;
 		this.acceptedRisk = {};
 		this.closeConnections();
+	}
+
+	/**
+	 * Bricht das Laden ab (Button „Abbrechen“). Bereits angezeigte Teile der Seite bleiben stehen,
+	 * noch fehlende Dateien werden nicht mehr geladen.
+	 */
+	public stop(): void {
+		if (!this.loading) return;
+		this.navigation++;
+		this.loading = false;
+		this.currentRequest = null;
+		this.closeConnections();
+		for (const resource of this.resources) {
+			if (resource.status === 'pending' || resource.status === 'loading') resource.status = 'error';
+		}
+		if (this.document === null && this.error === null && this.tlsWarning === null) {
+			this.error = { type: 'aborted', title: 'Laden abgebrochen', detail: this.url };
+		}
 	}
 
 	/** Zertifikatswarnung bestätigt: Seite erneut laden und dem Server diesmal trotzdem vertrauen. */
@@ -528,6 +547,9 @@ export class WebBrowserService implements WebBrowserState {
 	private closeConnections(): void {
 		for (const pooled of Object.values(this.pool)) {
 			pooled.closed = true;
+			// Eine noch wartende Anfrage endet sofort (ihr Seitenaufruf ist ohnehin überholt)
+			pooled.pending?.reject(new Error('Laden abgebrochen'));
+			pooled.pending = undefined;
 			try {
 				pooled.connection.close();
 			} catch {

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, lanState, openPage, preloadNetwork, test } from './fixtures';
 
 test.describe('Oberfläche', () => {
@@ -78,6 +78,54 @@ test.describe('Oberfläche', () => {
 		]);
 		await chooser.setFiles(file);
 		await expect(page.locator('.network-node')).toHaveCount(4);
+	});
+
+	test('meldet beim Öffnen einer kaputten Datei den Fehler', async ({
+		page,
+		context
+	}, testInfo) => {
+		await preloadNetwork(context, lanState());
+		await openPage(page);
+		const file = testInfo.outputPath('kaputt.finn');
+		writeFileSync(
+			file,
+			'{"nodes": [{"uuid": "x", "name": "Toaster", "type": "toaster"}], "cables": []}'
+		);
+		const [chooser] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			page.getByRole('button', { name: 'Öffnen' }).click()
+		]);
+		await chooser.setFiles(file);
+		const modal = page.locator('#loadErrorModal');
+		await expect(modal).toBeVisible();
+		await expect(modal).toContainText('„kaputt.finn“ konnte nicht geöffnet werden');
+		await expect(modal).toContainText('unbekannten Typ „toaster“');
+		await modal.getByRole('button', { name: 'Verstanden' }).click();
+		await expect(modal).toBeHidden();
+		// das bisherige Netz ist unverändert
+		await expect(page.locator('.network-node')).toHaveCount(4);
+
+		// eine zweite fehlerhafte Datei zeigt den Dialog erneut
+		writeFileSync(file, 'kein JSON');
+		const [again] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			page.getByRole('button', { name: 'Öffnen' }).click()
+		]);
+		await again.setFiles(file);
+		await expect(modal).toContainText('kein gültiges JSON');
+	});
+
+	test('meldet eine beschädigte automatische Sicherung beim Start', async ({ page, context }) => {
+		await context.addInitScript(() => {
+			if (!sessionStorage.getItem('finn-test-loaded')) {
+				localStorage.setItem('finn-autosave', '{"kaputt": true}');
+				sessionStorage.setItem('finn-test-loaded', '1');
+			}
+		});
+		await openPage(page);
+		const modal = page.locator('#loadErrorModal');
+		await expect(modal).toContainText('Letztes Netz konnte nicht wiederhergestellt werden');
+		await expect(page.locator('.network-node')).toHaveCount(0);
 	});
 
 	test('wechselt zwischen hellem und dunklem Design', async ({ page }) => {

@@ -19,6 +19,14 @@ export default defineConfig({
 			adapter: adapter()
 		})
 	],
+	test: {
+		// Logik- und Simulationstests (ohne Browser); Oberflächentests: tests/e2e mit Playwright
+		include: ['tests/unit/**/*.test.ts', 'tests/simulation/**/*.test.ts'],
+		environment: 'node',
+		testTimeout: 30000,
+		// Die Simulation nutzt globalen Zustand (Knoten, Kabel, Timer) -> Dateien nacheinander
+		fileParallelism: false
+	},
 	server: {
 		host: '0.0.0.0',
 		allowedHosts: true,

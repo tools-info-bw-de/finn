@@ -205,15 +205,14 @@ export function loadState(stateString: string, keepView = false): void {
 				);
 				node.useDHCP = nodeData.useDHCP ?? false;
 				node.dhcp.restore(nodeData.dhcpServer);
+				const apps: { type: AppType; content: unknown }[] = nodeData.apps ?? [];
 				node.loadFileSystem(
 					nodeData.fileSystem,
-					nodeData.apps.some((app: { type: AppType }) => app.type === 'web-server')
+					apps.some((app: { type: AppType }) => app.type === 'web-server')
 				);
 				const host = node;
-				node.apps = nodeData.apps.map((app: { type: AppType; content: unknown }) =>
-					host.restoreApp(app.type, app.content)
-				);
-				node.currentApp = nodeData.currentApp;
+				node.apps = apps.map((app) => host.restoreApp(app.type, app.content));
+				node.currentApp = nodeData.currentApp ?? '';
 			} else if (nodeData.type === 'router') {
 				node = new Router(nodeData.name, nodeData.interfaces.length);
 				//let ifaceIndex = 0;

@@ -55,6 +55,17 @@ export class SimulationEventBus {
 		this.cancellations.delete(id);
 	}
 
+	/** Anzahl der verketteten Ursprünge (1 = eigenständige Anfrage, 2 = Folgeanfrage einer anderen …). */
+	public originDepth(id: string): number {
+		let depth = 0;
+		let entry = this.origins.get(id);
+		while (entry) {
+			depth++;
+			entry = entry.parent?.entry;
+		}
+		return depth;
+	}
+
 	public hasOtherOrigin(id: string, location: object): boolean {
 		const origin = this.origins.get(id)?.origin;
 		return origin !== undefined && origin !== location;

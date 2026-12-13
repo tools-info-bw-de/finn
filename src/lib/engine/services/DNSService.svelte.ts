@@ -95,6 +95,11 @@ function decodeMessage(payload: Uint8Array): DNSMessage | undefined {
 	}
 }
 
+/** schule.de passt zu schule.de und www.schule.de, aber nicht zu meineschule.de. */
+function isSameOrSubdomain(name: string, domain: string): boolean {
+	return name === domain || name.endsWith('.' + domain);
+}
+
 function encodeMessage(message: DNSMessage): Uint8Array {
 	return new TextEncoder().encode(JSON.stringify(message));
 }
@@ -331,7 +336,7 @@ export class DNSService implements UDPPortHandler {
 		if (!record) {
 			record = state.records.find(
 				(candidate): candidate is NSRecord =>
-					candidate.type === 'NS' && query.name.endsWith(normalizeName(candidate.domain))
+					candidate.type === 'NS' && isSameOrSubdomain(query.name, normalizeName(candidate.domain))
 			);
 			nsDomain = record?.type === 'NS' ? record.nsDomain : undefined;
 		}
@@ -391,6 +396,19 @@ export class DNSService implements UDPPortHandler {
 					name: query.name,
 					recordType: 'NS',
 					nsDomain: nsDomain
+				};
+			} else if (
+				state.recursiveResolution &&
+				SimulationEventBus.getInstance().originDepth(request.header.timeoutUuid ?? query.id) >=
+					MAX_RECURSION_HOPS
+			) {
+				// Server verweisen rekursiv aufeinander (Schleife) -> nicht endlos weiterfragen
+				response = {
+					kind: 'response',
+					id: query.id,
+					name: query.name,
+					recordType: query.recordType,
+					error: 'Maximale Rekursionstiefe überschritten.'
 				};
 			} else if (state.recursiveResolution) {
 				this.resolveIteratively(

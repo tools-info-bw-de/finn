@@ -3,7 +3,7 @@
 	import { Modal } from 'bootstrap';
 	import { MediaQuery } from 'svelte/reactivity';
 
-	const tooSmall = new MediaQuery('(max-width: 549.98px) and (max-height: 549.98px)', false);
+	const tooSmall = new MediaQuery('(max-width: 549.98px) or (max-height: 549.98px)', false);
 
 	let element = $state<HTMLDivElement | null>(null);
 	let innerWidth = $state(0);

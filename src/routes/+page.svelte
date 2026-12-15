@@ -2,6 +2,7 @@
 	import Navbar from '$lib/components/Navbar.svelte';
 	import DeviceSelector from '$lib/components/DeviceSelector.svelte';
 	import NetworkCanvas from '$lib/components/NetworkCanvas.svelte';
+	import SmallScreenWarning from '$lib/components/SmallScreenWarning.svelte';
 	import { settings } from '$lib/states/settings.svelte';
 	import { startAutosave } from '$lib/engine/saveLoadState.svelte';
 	import { onMount } from 'svelte';
@@ -21,6 +22,8 @@
 	</div>
 </div>
 
+<SmallScreenWarning />
+
 <style>
 	.page-layout {
 		overflow: hidden;
@@ -32,6 +35,9 @@
 
 	.workspace {
 		position: relative;
+		/* eigener Stapelkontext: Geräteleiste und Fenster (deren z-index beim Anklicken stetig
+		   wächst) bleiben so immer unter den Dropdowns der Navbar */
+		z-index: 0;
 		min-height: 0;
 		overflow: hidden;
 	}

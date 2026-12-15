@@ -116,5 +116,7 @@
 		left: 0;
 		z-index: 1000;
 		background-color: var(--bs-body-bg);
+		padding-bottom: 1rem;
+		overflow-y: auto;
 	}
 </style>

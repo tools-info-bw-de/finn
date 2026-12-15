@@ -175,6 +175,145 @@ test.describe('Oberfläche', () => {
 		await expect(modal).toBeHidden();
 	});
 
+	test('zeigt Design, Bild und Über unter 1250px im Menü, Schriftzug nur ab 1050px', async ({
+		page,
+		context
+	}) => {
+		await preloadNetwork(context, lanState());
+		await page.setViewportSize({ width: 1300, height: 800 });
+		await openPage(page);
+		const menuButton = page.getByRole('button', { name: 'Menü' });
+		await expect(menuButton).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Über' })).toBeVisible();
+
+		await page.setViewportSize({ width: 1249, height: 800 });
+		await expect(menuButton).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Über' })).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Bild' })).toBeHidden();
+		const logo = page.locator('nav .finn');
+		await expect(logo).toBeVisible();
+
+		// unter 1050px verschwindet zusätzlich der Schriftzug
+		await page.setViewportSize({ width: 1049, height: 800 });
+		await expect(logo).toBeHidden();
+		await expect(menuButton).toBeVisible();
+
+		// Design umschalten
+		await menuButton.click();
+		const menu = page.locator('.navbar-end-compact .dropdown-menu');
+		await menu.getByRole('button', { name: 'Dark' }).click();
+		await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'dark');
+
+		// Bild-Dialog
+		await menuButton.click();
+		await menu.getByRole('button', { name: 'Bild' }).click();
+		const dialog = page.locator('.modal', { hasText: 'Bild des Netzwerks' });
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole('button', { name: 'Schließen' }).last().click();
+		await expect(dialog).toBeHidden();
+
+		// Über-Fenster
+		await menuButton.click();
+		await menu.getByRole('button', { name: 'Über' }).click();
+		await expect(page.locator('#aboutModal')).toBeVisible();
+	});
+
+	test('regelt die Geschwindigkeit unter 850px über ein Dropdown', async ({ page }) => {
+		await page.setViewportSize({ width: 900, height: 700 });
+		await openPage(page);
+		const speedButton = page.getByRole('button', { name: /^Geschwindigkeit/ });
+		await expect(page.locator('#rangeSpeed')).toBeVisible();
+		await expect(speedButton).toBeHidden();
+
+		await page.setViewportSize({ width: 849, height: 700 });
+		await expect(page.locator('#rangeSpeed')).toBeHidden();
+		await expect(speedButton).toBeVisible();
+		const before = Number(await page.locator('#rangeSpeedCompact').inputValue());
+		await expect(speedButton).toContainText(`${before} %`);
+
+		await speedButton.click();
+		const slider = page.locator('#rangeSpeedCompact');
+		await expect(slider).toBeVisible();
+		await slider.focus();
+		await page.keyboard.press('Home');
+		await expect(speedButton).toContainText('5 %');
+		await page.keyboard.press('ArrowRight');
+		await expect(speedButton).toContainText('10 %');
+		// bleibt beim Einstellen offen, schließt bei Klick daneben
+		await slider.click();
+		await expect(slider).toBeVisible();
+		await page.locator('.navbar').click({ position: { x: 600, y: 5 } });
+		await expect(slider).toBeHidden();
+
+		// Wert gilt auch für den großen Regler
+		await page.setViewportSize({ width: 900, height: 700 });
+		await expect(page.locator('#rangeSpeed')).not.toHaveValue(String(before));
+	});
+
+	test('fasst Neu, Öffnen und Speichern unter 750px im Dropdown „Datei“ zusammen', async ({
+		page,
+		context
+	}) => {
+		await preloadNetwork(context, lanState());
+		await page.setViewportSize({ width: 800, height: 700 });
+		await openPage(page);
+		const fileButton = page.getByRole('button', { name: 'Datei', exact: true });
+		await expect(page.getByRole('button', { name: 'Öffnen' })).toBeVisible();
+		await expect(fileButton).toBeHidden();
+
+		await page.setViewportSize({ width: 749, height: 700 });
+		await expect(fileButton).toBeVisible();
+		for (const name of ['Neu', 'Öffnen', 'Speichern']) {
+			await expect(page.getByRole('button', { name, exact: true })).toBeHidden();
+		}
+
+		const menu = page.locator('.file-compact .dropdown-menu');
+		await fileButton.click();
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			menu.getByRole('button', { name: 'Speichern' }).click()
+		]);
+		expect(download.suggestedFilename()).toBe('Netzwerk.finn');
+
+		await fileButton.click();
+		const [chooser] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			menu.getByRole('button', { name: 'Öffnen' }).click()
+		]);
+		expect(chooser.isMultiple()).toBe(false);
+
+		await fileButton.click();
+		await menu.getByRole('button', { name: 'Neu' }).click();
+		await page.locator('#newProjectModal').getByRole('button', { name: /Ja/ }).click();
+		await expect(page.locator('.network-node')).toHaveCount(0);
+	});
+
+	test('warnt bei zu kleinem Fenster (Breite und Höhe unter 550px)', async ({ page }) => {
+		const modal = page.locator('#smallScreenModal');
+
+		// nur eine Seite zu klein: keine Warnung
+		await page.setViewportSize({ width: 500, height: 700 });
+		await openPage(page);
+		await page.waitForTimeout(500);
+		await expect(modal).toBeHidden();
+
+		await page.setViewportSize({ width: 500, height: 500 });
+		await expect(modal).toBeVisible();
+		await expect(modal).toContainText('500 × 500 Pixeln');
+		await modal.getByRole('button', { name: 'Verstanden' }).click();
+		await expect(modal).toBeHidden();
+
+		// nach dem Wegklicken nicht erneut (bis zum Neuladen)
+		await page.setViewportSize({ width: 700, height: 700 });
+		await page.setViewportSize({ width: 480, height: 480 });
+		await page.waitForTimeout(500);
+		await expect(modal).toBeHidden();
+
+		// direkt beim Laden
+		await page.reload();
+		await expect(modal).toBeVisible();
+	});
+
 	test('erstellt ein Bild des Netzwerks', async ({ page, context, pageErrors }) => {
 		await preloadNetwork(context, lanState());
 		await openPage(page);

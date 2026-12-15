@@ -341,7 +341,7 @@
 </div>
 
 <div
-	class="modal fade"
+	class="modal modal-lg fade"
 	id="aboutModal"
 	tabindex="-1"
 	aria-labelledby="aboutModalLabel"

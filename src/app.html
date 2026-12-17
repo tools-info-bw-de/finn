@@ -4,9 +4,65 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<style>
+			/* Ladeanzeige, sichtbar ab dem ersten Byte – bis JS, CSS und alle Bilder geladen sind
+			   (wird in +layout.svelte entfernt) */
+			#app-loader {
+				position: fixed;
+				inset: 0;
+				z-index: 100000;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 1rem;
+				background: #ffffff;
+				color: #495057;
+				font-family:
+					system-ui,
+					-apple-system,
+					'Segoe UI',
+					Roboto,
+					sans-serif;
+				transition: opacity 0.25s ease;
+			}
+			#app-loader.hidden {
+				opacity: 0;
+				pointer-events: none;
+			}
+			#app-loader .spinner {
+				width: 3rem;
+				height: 3rem;
+				border: 0.3rem solid currentColor;
+				border-right-color: transparent;
+				border-radius: 50%;
+				animation: app-loader-spin 0.75s linear infinite;
+			}
+			@keyframes app-loader-spin {
+				to {
+					transform: rotate(360deg);
+				}
+			}
+			@media (prefers-color-scheme: dark) {
+				#app-loader {
+					background: #212529;
+					color: #dee2e6;
+				}
+			}
+			.finnLoading {
+				font-weight: bold;
+				background: linear-gradient(to bottom, #feb160, #fe171b);
+				background-clip: text;
+				-webkit-text-fill-color: transparent;
+			}
+		</style>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
+		<div id="app-loader" role="status" aria-live="polite">
+			<div class="spinner"></div>
+			<div style="font-size: 1.5rem"><span class="finnLoading">Finn</span> wird geladen …</div>
+		</div>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>
